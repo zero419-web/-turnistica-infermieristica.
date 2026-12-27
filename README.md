@@ -1,54 +1,44 @@
-# 🎨 Turnistica-Panzer-Bootstrap-UX — Demo Applicativa (Studenti della Grafica & PA)
+# 🩺 Turnistica Infermieristica PA
 
-> **⚠️ Avviso Demo / Perimetro Operativo:** Questa è una **demo applicativa** (esempio verticale) basata sull'esoscheletro **Panzer-Core-Framework**. L'infrastruttura locale (caveau, Service Worker, SDK, visore sandbox e gestione turni) è presente e **non effettua invii verso server esterni reali** (il canale di trasmissione verso backend è assente/simulato tramite `tools/server-finto.js`). I documenti, gli stemmi e i dati di esempio inclusi sono segnaposto: **non utilizzare in produzione o per dati clinici/personali reali**.
+App web (PWA) per i turni di reparto, con dati cifrati sul dispositivo e uso anche senza rete. È un caso d'uso verticale di [Panzer-Core-Framework](https://github.com/zero419-web/Panzer-Core-Framework) (repository separato).
 
-## 🔗 Progetto di Riferimento (Core)
+> **⚠️ Demo:** non è collaudata né sottoposta ad audit. Non inserire dati reali di salute o del personale. Non esiste un server reale: l'invio è simulato con `tools/server-finto.js`.
 
-* 🏛️ **Core Engine / Framework:** [Panzer-Core-Framework](https://github.com/zero419-web/Panzer-Core-Framework) (repository separato; questo progetto è un caso d'uso verticale e non modifica lo scope del motore ufficiale).
+## Cosa fa
 
----
+| Funzione | Come |
+| :--- | :--- |
+| **Caposala** | PIN di 16–32 caratteri; modifica i turni |
+| **Consultazione** | Il collega entra con username e password, anche a caveau chiuso e offline. Sola lettura; `104`, `MAL` e `PERM` appaiono come `A` |
+| **Salva / Carica** | Ultimo salvato, ultimo caricato o file `.turni`. Il caricamento sostituisce tutto |
+| **Registro modifiche** | Tiene traccia delle variazioni |
+| **Invio alla sede** | Codici esatti, senza note; automatico ogni 30 giorni all'apertura con PIN. Il contenuto inviato si cancella dopo 30 giorni, la ricevuta resta |
+| **Protezioni** | Avviso copia `.turni` dopo 7 giorni, uscita dell'ospite dopo 10 minuti di inattività, controllo dell'orologio, cancellazione dopo 666 PIN errati |
 
-## 🎯 A chi è rivolta questa demo
+## Avvio
 
-* **👨‍🎨 Studenti della Grafica & UI/UX:** per lavorare su identità visiva, gerarchia tipografica, icone, temi, stati di interfaccia e impaginazione documentale su un caso PA realistico, senza dover ricostruire da zero la base offline/zero-trust.
-* **🏛️ Valutatori / Referenti PA:** per osservare come l'esoscheletro Panzer possa ospitare un flusso di turnistica infermieristica mantenendo i dati sul perimetro locale senza esfiltrazione esterna.
+1. Esegui `node tools/server-finto.js` e apri `http://127.0.0.1:8080` (in produzione serve HTTPS).
+2. Crea il PIN con la rete attiva e attendi qualche secondo: solo dopo l'app funziona offline.
 
----
+## Limiti
 
-## 🛡️ Cosa c'è davvero (e cosa no)
+* Dati e account di consultazione valgono **solo sul dispositivo** dove sono stati creati.
+* Se il PIN viene perso o cancellato, si recupera solo da un file `.turni` (il registro non è incluso).
+* Per la consultazione offline il **programma** (non i turni) è salvato anche in chiaro: proteggi il PC con un account personale.
+* Prima di un server vero servono HTTPS, autenticazione e revisione della cifratura di invio.
 
-| Ambito | Stato nella Demo | Note |
-| :--- | :--- | :--- |
-| **Esoscheletro Panzer (`ServiceWorker.js`, `SDK.js`, `sandbox_viewer.js`)** | ✅ Presente | Isolamento, cache/caveau locale, controlli e visore sandbox integrati |
-| **Logica turni locale (`turni_model.js`, `turni_store.js`, `turnistica.js`)** | 🧪 Beta / Parziale | Base applicativa in evoluzione, da completare per eventuali collaudi |
-| **Invio dati verso backend esterno reale** | ⛔ Assente / Mock | Nessun invio reale; eventuale simulazione locale via `tools/server-finto.js` |
-| **Asset istituzionali (`RES_DATAS/`, `SOSTITUISCI.txt`)** | 🧩 Segnaposto | Da sostituire o bonificare prima di qualsiasi riuso formale |
+## Per grafica e UI
 
----
+Lavora su `index.html`, `js/theme.js`, `PA_PWA.webmanifest`, `icon.svg`, `icon.png`, `icon-maskable.png`. Dopo ogni modifica aumenta la versione della cache in `ServiceWorker.js`.
 
-## 🧩 Perimetro di Lavoro per gli Studenti della Grafica
+**Non toccare senza coordinamento:** `ServiceWorker.js`, `js/SDK.js`, `js/sandbox_viewer.js`. Rispetto al motore originale, qui il Service Worker include anche invio differito, consultazione offline e soglia PIN modificata.
 
-* **Identità visiva & icone:** `icon.png`, `icon-maskable.png`, `sw_logo.svg`, `Panzer-Core-Framework_Logo_PA.svg`.
-* **Materiali in `RES_DATAS/img/`:** revisione estetica di `stemma_ufficiale.jpeg` e `banner_trasparenza.jpeg` (rispettando i vincoli di trasparenza e licenza).
-* **Temi & layout:** `index.html`, `js/theme.js`, `PA_PWA.webmanifest`, coerenza contrasti, stati di avviso e visore.
-* **Documenti di prova (`RES_DATAS/pdf/`):** verifica della resa visiva in `sandbox_viewer.js`.
+## File
 
-### 🚫 Cosa non toccare senza coordinamento
-* Logica crittografica, regole di sicurezza del caveau e allineamento del core (`ServiceWorker.js`, `SDK.js`, `sandbox_viewer.js`), salvo revisione concordata con il repository principale.
+* `index.html`, `ServiceWorker.js`, `PA_PWA.webmanifest`, `Res-PA-manifest.json`, `publiccode.yml`, `.htaccess`
+* `js/`: `app.js`, `SDK.js`, `sandbox_viewer.js`, `theme.js`, `turni_model.js`, `turni_store.js`, `turnistica.js`
+* `data/schema.sql` (export SQL), `tools/server-finto.js` (server di prova)
 
----
+## Licenza
 
-## 📁 Struttura del Pacchetto (Estratto)
-
-* `index.html`, `PA_PWA.webmanifest`, `Res-PA-manifest.json`, `publiccode.yml`, `.htaccess`
-* `js/` (`app.js`, `SDK.js`, `sandbox_viewer.js`, `theme.js`, `turni_model.js`, `turni_store.js`, `turnistica.js`)
-* `RES_DATAS/` (`img/`, `pdf/`)
-* `data/schema.sql`, `tools/server-finto.js`, `tools/indicizza_documenti.py`, `test/e2e.js`, `SOSTITUISCI.txt`
-
----
-
-## 🚀 Avvio Locale (Test & Grafica)
-
-1. Avvia un server locale su `localhost` (contesto sicuro per PWA/Service Worker) oppure usa `tools/server-finto.js` per simulare le risposte.
-2. Verifica i flussi grafici e la consultazione nel visore sandbox senza inserire dati reali.
-3. Esegui i controlli in `test/e2e.js` e tieni traccia delle sostituzioni elencate in `SOSTITUISCI.txt`.
+EUPL-1.2, vedi `publiccode.yml`.
