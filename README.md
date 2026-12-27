@@ -22,7 +22,6 @@
 | **Esoscheletro Panzer (`ServiceWorker.js`, `SDK.js`, `sandbox_viewer.js`)** | ✅ Presente | Isolamento, cache/caveau locale, controlli e visore sandbox integrati |
 | **Logica turni locale (`turni_model.js`, `turni_store.js`, `turnistica.js`)** | 🧪 Beta / Parziale | Base applicativa in evoluzione, da completare per eventuali collaudi |
 | **Invio dati verso backend esterno reale** | ⛔ Assente / Mock | Nessun invio reale; eventuale simulazione locale via `tools/server-finto.js` |
-| **Asset istituzionali (`RES_DATAS/`, `SOSTITUISCI.txt`)** | 🧩 Segnaposto | Da sostituire o bonificare prima di qualsiasi riuso formale |
 
 ---
 
