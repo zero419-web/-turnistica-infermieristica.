@@ -1,10 +1,9 @@
 publiccodeYmlVersion: 0.7.0
-name: Panzer-Core-Framework
-url: https://github.com/zero419-web/Panzer-Core-Framework
-landingURL: https://zero419-web.github.io/Panzer-Core-Framework/
-softwareVersion: 7.9.66
-releaseDate: 2026-12-25
-logo: https://raw.githubusercontent.com/zero419-web/Panzer-Core-Framework/main/Panzer-Core-Framework_Logo_PA.svg
+name: Turnistica-Panzer-Bootstrap-UX
+url: https://github.com/zero419-web/-turnistica-infermieristica
+landingURL: https://zero419-web.github.io/-turnistica-infermieristica./
+softwareVersion: "1.0"
+releaseDate: 2026-12-27
 platforms:
   - web
 categories:
@@ -18,99 +17,47 @@ developmentStatus: development
 softwareType: standalone/web
 description:
   it:
-    shortDescription: Blueprint Zero-Trust & Zero-Dependency per operatori PA sul
-      campo con PWA Offline-First, caveau cifrato e Visore Sandbox isolato.
+    shortDescription: Demo applicativa PA e grafica su base Panzer-Core-Framework
+      con caveau locale, sandbox e turni simulati.
     longDescription: >
-      Blueprint architetturale di difesa attiva e Proof of Concept (PoC) per
-      Progressive Web App (PWA) Zero-Dependency basata su Core Panzer in
-      modalità Zero-Trust, progettata per proteggere gli operatori della
-      Pubblica Amministrazione che lavorano sul campo, su dispositivi condivisi
-      o in scenari critici con connettività assente o degradata.
-
-      Il sistema risponde alle esigenze operative di Polizia Locale, Protezione
-      Civile, Sanità territoriale e Controlli tecnici/ambientali: garantisce
-      continuità operativa offline-first (Bunker Mode e gestione reti Lie-Fi),
-      consultazione protetta di ordinanze, planimetrie, protocolli e atti PA
-      tramite Visore Sandbox isolato anti-estrazione e piena rispondenza ai
-      requisiti tecnici di riuso, sicurezza e tutela del dato secondo CAD, GDPR
-      e NIS2.
-
-      La sicurezza a riposo e in transito è garantita da un caveau locale
-      cifrato (AES-GCM 256-bit via Web Crypto API) con sblocco tramite PIN
-      (PBKDF2) o Passkey/Biometria (WebAuthn PRF), validazione forense
-      preventiva dei file binari (DNA Check) e protezione dell'integrità della
-      stiva locale (IndexedDB / CacheStorage).
-
-      L'infrastruttura integra hardening anti-profiling (sterilizzazione degli
-      errori, iniezione di rumore temporale), auto-lock per inattività,
-      cancellazione totale di emergenza (Tabula Rasa) e bonifica attiva della
-      memoria in RAM.
-
-      Il framework include un SDK modulare e una Dashboard PA per Sync Download,
-      monitoraggio telemetrico della cache e gestione documentale protetta.
+      Demo applicativa (caso d'uso verticale) basata sull'esoscheletro
+      Panzer-Core-Framework, rivolta a studenti di grafica/UI/UX e
+      valutatori PA per lavorare su identità visiva, temi, impaginazione e
+      flussi di turnistica infermieristica su perimetro locale. L'infrastruttura
+      include Service Worker, SDK, visore sandbox, caveau locale e moduli
+      turni in beta senza invio verso backend esterni reali (eventuale
+      simulazione via tools/server-finto.js). Stemmi, documenti e dati in
+      RES_DATAS e SOSTITUISCI.txt sono segnaposto e non vanno usati in
+      produzione o con dati reali.
     features:
-      - Blueprint Zero-Trust per operatori PA sul campo (Polizia Locale,
-        Protezione Civile, Sanità, Controlli).
-      - Caveau locale cifrato (AES-GCM 256-bit) con sblocco PIN (PBKDF2) o
-        Passkey/Biometria (WebAuthn PRF).
-      - Service Worker Panzer Core offline-first (Bunker Mode) con sync adattiva
-        e anti-Lie-Fi.
-      - Visore Sandbox isolato in iframe per consultazione protetta di PDF e
-        atti sul campo.
-      - Bonifica RAM, auto-lock, purga locale atomica e verifica forense binaria
-        (DNA Check).
-      - Hardening anti-profiling con sterilizzazione errori e jitter temporale.
-      - SDK modulare e Dashboard PA per Sync Download, monitoraggio telemetrico
-        della cache e gestione documentale protetta.
-      - Watermark forense nascosto a matrice 64x64 su atti e pagine rasterizzate
-        per la tracciabilità delle fughe, con tool di analisi forense offline e
-        audit Break-Glass PIN per recupero e verifica del DEV-ID.
+      - Esoscheletro Panzer (ServiceWorker.js, SDK.js, sandbox_viewer.js) con
+        caveau e visore sandbox integrati.
+      - Logica turni locale in beta (turni_model.js, turni_store.js,
+        turnistica.js) senza invio a backend esterno reale.
+      - Perimetro grafico dedicato per icone, temi, contrasti,
+        PA_PWA.webmanifest e RES_DATAS (stemmi e PDF segnaposto).
+      - Simulazione locale tramite tools/server-finto.js, indicizzazione con
+        tools/indicizza_documenti.py e verifiche in test/e2e.js.
   en:
-    shortDescription: Zero-Trust & Zero-Dependency security blueprint for PA field
-      operators with Offline-First PWA, encrypted vault, and isolated Sandbox
-      Viewer.
+    shortDescription: PA and UX demo on Panzer-Core-Framework with local vault,
+      sandbox viewer, and mocked shift workflows.
     longDescription: >
-      Active-defense architectural blueprint and Proof of Concept (PoC) for a
-      sovereign, Zero-Dependency Progressive Web App (PWA) powered by Panzer
-      Core under a Zero-Trust paradigm, designed to protect Public
-      Administration personnel operating in the field, on shared devices, or in
-      critical scenarios with absent or degraded connectivity.
-
-      Tailored for Local Police, Civil Protection, community healthcare, and
-      environmental/technical inspections, the system ensures offline-first
-      operational continuity (Bunker Mode and Lie-Fi resilience), protected
-      access to ordinances, blueprints, clinical protocols, and PA records via
-      an isolated anti-extraction Sandbox Viewer, and alignment with reuse,
-      security, and data protection requirements under CAD, GDPR, and NIS2.
-
-      Data security relies on a local encrypted vault (AES-GCM 256-bit via Web
-      Crypto API) supporting PIN (PBKDF2) and Passkey/Biometric (WebAuthn PRF)
-      unlocking, forensic binary payload validation (DNA Check), and local
-      storage integrity protection (IndexedDB / CacheStorage).
-
-      The infrastructure integrates anti-profiling hardening (error
-      sanitization, temporal noise injection), inactivity auto-lock, emergency
-      total wipe (Tabula Rasa), and active RAM zeroization.
-
-      The framework includes a modular SDK and a PA Dashboard for Sync Download,
-      cache telemetry monitoring, and protected document workflows.
+      Application demo (vertical use case) built on the Panzer-Core-Framework
+      exoskeleton for graphic/UI/UX students and PA reviewers to work on
+      visual identity, themes, layout, and local nursing shift flows. It
+      includes Service Worker, SDK, sandbox viewer, local vault, and beta
+      shift modules with no real external backend transmission (optional mock
+      via tools/server-finto.js). Assets in RES_DATAS and SOSTITUISCI.txt are
+      placeholders and must not be used in production or with real data.
     features:
-      - Zero-Trust security blueprint for PA field operators (Police, Civil
-        Protection, Healthcare, Inspections).
-      - Local encrypted vault (AES-GCM 256-bit) with PIN (PBKDF2) or Passkey
-        (WebAuthn PRF) unlocking.
-      - Offline-first Panzer Core Service Worker (Bunker Mode) with adaptive
-        sync and anti-Lie-Fi.
-      - Isolated iframe Sandbox Viewer for protected field consultation of PDFs
-        and records.
-      - Active RAM zeroization, auto-lock, atomic local purge, and forensic
-        binary checks (DNA Check).
-      - Anti-profiling hardening with error sanitization and timing jitter.
-      - Modular SDK and PA Dashboard for Sync Download, cache telemetry
-        monitoring, and protected document workflows.
-      - Hidden 64x64 forensic watermark on rendered records and pages for leak
-        attribution, paired with an offline forensic analysis and Break-Glass
-        PIN audit tool for payload recovery and DEV-ID verification.
+      - Panzer exoskeleton (ServiceWorker.js, SDK.js, sandbox_viewer.js) with
+        local vault and sandbox viewer.
+      - Beta local shift logic (turni_model.js, turni_store.js, turnistica.js)
+        with no real external backend calls.
+      - Design scope for icons, themes, contrast, PA_PWA.webmanifest, and
+        RES_DATAS placeholder assets.
+      - Local mocking via tools/server-finto.js, indexing with
+        tools/indicizza_documenti.py, and checks in test/e2e.js.
 legal:
   license: EUPL-1.2
   mainCopyrightOwner: Valentino Aglianò
