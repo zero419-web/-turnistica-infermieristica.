@@ -265,7 +265,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const MAX_RETRY_CYCLES = 3;
         const RETRY_DELAYS_MS = [400, 900, 1500];
         // Chiave allineata al precache Cache-First: mai query-string di bust
-        const baseSrc = (mascot.getAttribute('src') || './Panzer-Core-Framework_Logo_PA.svg').split('?')[0];
+        const baseSrc = (mascot.getAttribute('src') || './icon.svg').split('?')[0];
 
         let retryCount = 0;
         let retryTimer = null;
@@ -413,6 +413,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         './',
         './index.html',
         './js/app.js',
+        './js/theme.js',
         './js/SDK.js',
         './js/turnistica.js',
         './js/turni_model.js',
@@ -421,6 +422,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         './ServiceWorker.js',
         './PA_PWA.webmanifest',
         './icon.png',
+        './icon.svg',
         './icon-maskable.png',
         './Res-PA-manifest.json'
 ]);

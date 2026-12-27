@@ -792,7 +792,7 @@ async function minimums() {
     function showUpload(res) {
         uploadWaiting = !!res?.pending.length;
         $('TU-upload-status').textContent = uploadWaiting
-            ? `· 📤 Sede: in attesa (${res.pending.join(', ')}), server non raggiungibile: riprovo da solo`
+            ? `· 📤 Sede: in attesa (${res.pending.join(', ')}), invio al server momentaneamente non disponibile, riprovo da solo`
             : res?.lastAt ? `· 📤 Sede: inviato il ${new Date(res.lastAt).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' })}` : '';
         if (nextAuto) $('TU-upload-status').textContent += ` · prossimo automatico: ${shortDate(nextAuto)}`;
     }
@@ -843,7 +843,8 @@ async function minimums() {
         ].filter(Boolean);
         let payload = null;
         try { payload = JSON.parse(entry.contenuto); } catch (_) {}
-        return h('div', { class: 'TU-receipt' }, ...lines.map((t) => h('p', {}, t)), ...(payload ? [payloadView(payload)] : []));
+        return h('div', { class: 'TU-receipt' }, ...lines.map((t) => h('p', {}, t)), ...(payload ? [payloadView(payload)] : []),
+            ...(entry.cancellato ? [h('p', {}, '🗑️ Contenuto cancellato dopo 30 giorni: resta solo la ricevuta.')] : []));
     }
 
     async function showSent() {
@@ -879,7 +880,7 @@ async function minimums() {
             showUpload(res);
             const entry = res.sent.find((e) => e.mese === mese);
             if (res.pending.includes(mese)) {
-                await sheet('Non ancora ricevuto', [h('p', {}, '⏳ Il server non risponde. I turni sono in coda, cifrati, e partono da soli quando torna.')]);
+                await sheet('Invio non riuscito', [h('p', {}, '⚠️ Invio al server momentaneamente non disponibile.'), h('p', {}, 'I turni non sono stati ricevuti: restano in coda, cifrati, e partono da soli quando il server risponde.')]);
             } else if (entry) {
                 await sheet('Ricevuta della sede', [
                     ...(queued.outcome === 'invariato' ? [h('p', {}, 'Niente di cambiato: la sede ha già questa versione.')] : []),
@@ -1091,6 +1092,7 @@ async function minimums() {
         document.body.classList.toggle('tu-readonly', !!ro);
         document.querySelectorAll('.tu-edit-only').forEach((el) => { el.hidden = !!ro; });
         $('TU-btn-exit-view').hidden = !ro;
+        document.body.classList.toggle('tu-readonly', !!ro);
     };
 
     $('TU-btn-exit-view').addEventListener('click', () => api.clearViewSession());
