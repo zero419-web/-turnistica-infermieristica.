@@ -440,6 +440,9 @@
         .s-MAL { background: #dc3545 !important; color: #fff !important; }
         .s-PERM { background: #a5d6ff !important; color: #084298 !important; }
         .s-A { background: #adb5bd !important; color: #000 !important; }
+        /* consultazione: la legenda resta, senza Cancella né istruzioni di modifica */
+        .tu-readonly #TU-legend > :last-child, .tu-readonly p.keys { display: none !important; }
+        .tu-readonly #TU-legend > * { pointer-events: none; }
 
         .matrix .name button {
             background: none; border: 0; cursor: pointer; text-align: left;

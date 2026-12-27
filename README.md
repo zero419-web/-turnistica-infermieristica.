@@ -22,6 +22,7 @@
 | **Esoscheletro Panzer (`ServiceWorker.js`, `SDK.js`, `sandbox_viewer.js`)** | ✅ Presente | Isolamento, cache/caveau locale, controlli e visore sandbox integrati |
 | **Logica turni locale (`turni_model.js`, `turni_store.js`, `turnistica.js`)** | 🧪 Beta / Parziale | Base applicativa in evoluzione, da completare per eventuali collaudi |
 | **Invio dati verso backend esterno reale** | ⛔ Assente / Mock | Nessun invio reale; eventuale simulazione locale via `tools/server-finto.js` |
+| **Asset istituzionali (`RES_DATAS/`, `SOSTITUISCI.txt`)** | 🧩 Segnaposto | Da sostituire o bonificare prima di qualsiasi riuso formale |
 
 ---
 
@@ -42,7 +43,7 @@
 * `index.html`, `PA_PWA.webmanifest`, `Res-PA-manifest.json`, `publiccode.yml`, `.htaccess`
 * `js/` (`app.js`, `SDK.js`, `sandbox_viewer.js`, `theme.js`, `turni_model.js`, `turni_store.js`, `turnistica.js`)
 * `RES_DATAS/` (`img/`, `pdf/`)
-* `data/schema.sql`, `tools/server-finto.js`, `tools/indicizza_documenti.py`...
+* `data/schema.sql`, `tools/server-finto.js`, `tools/indicizza_documenti.py`, `test/e2e.js`, `SOSTITUISCI.txt`
 
 ---
 
@@ -50,4 +51,4 @@
 
 1. Avvia un server locale su `localhost` (contesto sicuro per PWA/Service Worker) oppure usa `tools/server-finto.js` per simulare le risposte.
 2. Verifica i flussi grafici e la consultazione nel visore sandbox senza inserire dati reali.
-3. Esegui i controlli in `test/e2e.js`>
+3. Esegui i controlli in `test/e2e.js` e tieni traccia delle sostituzioni elencate in `SOSTITUISCI.txt`.

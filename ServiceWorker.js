@@ -87,9 +87,9 @@ const CONFIG = {
     // 🏠 Percorso radice (scope base) della PWA calcolato dinamicamente dalla posizione del Service Worker
     ROOT: BASE_PATH,
     // 🛡️ Nome della cache principale cifrata (Bunker) per asset core e documenti protetti
-    cacheName:      'PA_PANZER_ENGINE_v7.9.77',
+    cacheName:      'PA_PANZER_ENGINE_v7.9.83',
     // 📦 Nome della cache secondaria in chiaro (Magazzino) per asset statici pubblici ammessi
-    userCacheName: 'user_PA_PANZER_ENGINE_v7.9.77',
+    userCacheName: 'user_PA_PANZER_ENGINE_v7.9.83',
     // 🐺 Stringa canarino interna usata per verificare che la Master Key in RAM decifri correttamente
 	vaultCanaryText: 'KANARY_OK_PANZER_KEY',
 	// 🐞🔇 INTERRUTTORE LOG: true = log attivi (default) | false = console azzerata, sovrascritta e CONGELATA (vedi blocco sotto deepFreeze)
@@ -4422,10 +4422,22 @@ const turniSend = async (record) => {
     }
 };
 
+/** Dopo 30 giorni si cancella il contenuto inviato; resta la ricevuta. Non serve la chiave. */
+const TURNI_KEEP_SENT_MS = 30 * 86400000;
+const turniPurgeSent = async () => {
+    for (const mese of await turniOutbox('inviati', 'readonly', (s) => s.getAllKeys())) {
+        const r = await turniOutbox('inviati', 'readonly', (s) => s.get(mese));
+        if (!r?.data || Date.now() - r.at < TURNI_KEEP_SENT_MS) continue;
+        const { iv, data, ...receiptOnly } = r;
+        await turniOutbox('inviati', 'readwrite', (s) => s.put(receiptOnly, mese));
+    }
+};
+
 let turniFlushing = null;
 const turniFlush = () => {
     if (turniFlushing) return turniFlushing;
     turniFlushing = (async () => {
+        await turniPurgeSent();
         if (encryptionKey === null) await ensureSessionRestored();
         if (!encryptionKey) return; // caveau chiuso: la coda resta dov'è
         for (const mese of await turniOutbox('coda', 'readonly', (s) => s.getAllKeys())) {
@@ -4453,10 +4465,10 @@ const turniSentDetails = async () => {
     for (const mese of await turniOutbox('inviati', 'readonly', (s) => s.getAllKeys())) {
         const r = await turniOutbox('inviati', 'readonly', (s) => s.get(mese));
         let contenuto = '';
-        try {
+        if (r.data) try {
             contenuto = new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: r.iv, additionalData: TURNI_OUTBOX_AAD }, encryptionKey, r.data));
         } catch (_) {}
-        out.push({ mese, at: r.at, receipt: r.receipt, contenuto });
+        out.push({ mese, at: r.at, receipt: r.receipt, contenuto, cancellato: !r.data });
     }
     return out.sort((a, b) => b.at - a.at);
 };
@@ -4536,6 +4548,7 @@ const dispatchIpcCommand = async (eventDataSnapshot, source, port) => {
                 now = Date.parse(res.headers.get('Date')) || 0;
             } catch (_) {}
             port?.postMessage({ ok: true, now });
+            if (now) await turniShellEnsure(); // ripristina la copia se è stata svuotata
             return;
         }
         case 'TURNI_UPLOAD_QUEUE':
@@ -5035,6 +5048,11 @@ const serveEncryptedFromBunker = async (event, ctx) => {
         throw new Error("VAULT_PLAINTEXT_EMPTY");
     } catch (err) {
         const isVaultError = err && err.message === 'VAULT_LOCKED_NO_KEY';
+        // Caveau chiuso: il programma si apre comunque, così il collega può consultare
+        if (isVaultError) {
+            const shell = await turniShellMatch(ctx.finalPath);
+            if (shell) return injectSecurityHeaders(shell);
+        }
         // Niente timing noise su vault locked: offline deve essere snello (no lentezza modali)
         if (!isVaultError && typeof injectTimingNoise === 'function') {
             await injectTimingNoise(ctx.startFetchTime, 120);
@@ -5479,6 +5497,44 @@ Object.freeze(handleCriticalFallback);
  * @param {string} cleanPath - Percorso normalizzato della richiesta.
  * @returns {Promise<Response>} Risposta HTTP finale restituita al browser.
  */
+/* =====================================================================================
+ * 👁️ CONSULTAZIONE A CAVEAU CHIUSO E SENZA RETE
+ * Copia in chiaro del SOLO PROGRAMMA (nessun dato), usata unicamente quando il caveau
+ * è chiuso e la rete non risponde. Turni e account restano cifrati in IndexedDB.
+ * ===================================================================================== */
+const TURNI_SHELL_CACHE = 'PA_Turni_Shell_v1';
+const TURNI_SHELL_FILES = [
+    'index.html', 'js/theme.js', 'js/app.js', 'js/SDK.js', 'js/turnistica.js', 'js/turni_model.js',
+    'js/turni_store.js', 'js/sandbox_viewer.js', 'PA_PWA.webmanifest', 'Res-PA-manifest.json',
+    'icon.png', 'icon.svg', 'icon-maskable.png'
+];
+
+/** Scarica tutto o niente: mai un miscuglio di versioni diverse. */
+const turniShellSave = async () => {
+    try {
+        const entries = await Promise.all(TURNI_SHELL_FILES.map(async (file) => {
+            const url = new URL(file, self.registration.scope).href;
+            const res = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(20000) });
+            if (!res.ok || res.redirected) throw new Error(file);
+            return [url, res];
+        }));
+        const cache = await caches.open(TURNI_SHELL_CACHE);
+        for (const [url, res] of entries) await cache.put(url, res);
+    } catch (_) {
+        console.info('ℹ️ SW: copia per la consultazione offline non aggiornata (rete assente o file mancante).');
+    }
+};
+
+const turniShellEnsure = async () => {
+    const cache = await caches.open(TURNI_SHELL_CACHE);
+    if ((await cache.keys()).length < TURNI_SHELL_FILES.length) await turniShellSave();
+};
+
+const turniShellMatch = async (path) => {
+    const cache = await caches.open(TURNI_SHELL_CACHE);
+    return cache.match(new URL(path, self.location.origin).href, { ignoreSearch: true });
+};
+
 const routeFetchRequest = async (event, url, cleanPath) => {
     const startFetchTime = performance.now();
     const currentMethod = event.request.method.toUpperCase();
@@ -5562,7 +5618,7 @@ const routeFetchRequest = async (event, url, cleanPath) => {
 
     // 🏷️ Logo e icona dell'app sono pubblici: a caveau chiuso non sono decifrabili (403), quindi prima la rete
     const isVaultClosedPublicBrand = !encryptionKey &&
-        ['Panzer-Core-Framework_Logo_PA.svg', 'icon.png'].some(name => cleanReqPath === normalize(name).toLowerCase());
+        ['icon.svg', 'icon.png'].some(name => cleanReqPath === normalize(name).toLowerCase());
 
     if (finalStrategy === 'NetworkFirst' || !cached || isNewInstallation || isVaultClosedCodeOnlineOnly || isVaultClosedPublicBrand) {
         const netRes = await fetchAndRevalidateFromNetwork(event, ctx, true);
@@ -5662,6 +5718,7 @@ self.addEventListener('install', (event) => {
         await caches.open(CONFIG.cacheName);
         // 📦 Magazzino: apre sempre lo store (per poter purgare se disabilitato in activate)
         await caches.open(CONFIG.userCacheName);
+        await turniShellSave();
     })());
 });
 
@@ -5680,7 +5737,7 @@ self.addEventListener('activate', (event) => {
             caches.keys().then(keys => {
                 return Promise.all(
                     keys.map(k => {
-                        if (k !== CONFIG.cacheName && k !== CONFIG.userCacheName) {
+                        if (k !== CONFIG.cacheName && k !== CONFIG.userCacheName && k !== TURNI_SHELL_CACHE) {
 							console.info(`🧹📦 SW: Remove Old cache version: ${k}`);
 							return caches.delete(k);
                         }
