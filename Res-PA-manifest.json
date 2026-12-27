@@ -1,0 +1,36 @@
+{
+  "background_color": "#0d1117",
+  "dir": "auto",
+  "display": "standalone",
+  "name": "Turnistica Infermieristica PA",
+  "short_name": "TurniPA",
+  "description": "Pianificazione turni infermieristici con caveau cifrato Panzer",
+  "orientation": "any",
+  "start_url": "./index.html",
+  "scope": "./",
+  "theme_color": "#0066CC",
+  "lang": "it",
+  "id": "PANZER_PA_TURNISTICA",
+  "categories": [
+    "government",
+    "medical",
+    "utilities"
+  ],
+  "icons": [
+    {
+      "src": "icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "ente": "Comune Generico - Turnistica Infermieristica",
+  "version": "2.6.0-turni",
+  "assets": []
+}
