@@ -1,116 +1,81 @@
 publiccodeYmlVersion: 0.7.0
-name: Panzer-Core-Framework
+name: Turnistica Infermieristica PA
+# DA CAMBIARE con l'indirizzo del repository della turnistica, quando esiste
 url: https://github.com/zero419-web/Panzer-Core-Framework
-landingURL: https://zero419-web.github.io/Panzer-Core-Framework/
-softwareVersion: 7.9.66
-releaseDate: 2026-12-25
-logo: https://raw.githubusercontent.com/zero419-web/Panzer-Core-Framework/main/icon.svg
+isBasedOn: https://github.com/zero419-web/Panzer-Core-Framework
+softwareVersion: 7.9.84
+releaseDate: 2026-12-28
+logo: icon.svg
 platforms:
   - web
 categories:
-  - document-management
+  - employee-management
+  - time-management
   - it-security
-  - application-development
 organisation:
   name: zero419-web
   uri: https://github.com/zero419-web/
 developmentStatus: development
 softwareType: standalone/web
+intendedAudience:
+  scope:
+    - healthcare
+    - local-authorities
 description:
   it:
-    shortDescription: Blueprint Zero-Trust & Zero-Dependency per operatori PA sul
-      campo con PWA Offline-First, caveau cifrato e Visore Sandbox isolato.
+    shortDescription: PWA per i turni infermieristici nella PA, offline-first, con
+      caveau cifrato, consultazione in sola lettura e Smart Upload.
     longDescription: >
-      Blueprint architetturale di difesa attiva e Proof of Concept (PoC) per
-      Progressive Web App (PWA) Zero-Dependency basata su Core Panzer in
-      modalità Zero-Trust, progettata per proteggere gli operatori della
-      Pubblica Amministrazione che lavorano sul campo, su dispositivi condivisi
-      o in scenari critici con connettività assente o degradata.
+      Turnistica Infermieristica PA è una Progressive Web App dimostrativa per
+      preparare e consultare i turni di un reparto. È un caso d'uso verticale di
+      Panzer-Core-Framework, senza dipendenze esterne e utilizzabile anche senza
+      rete.
 
-      Il sistema risponde alle esigenze operative di Polizia Locale, Protezione
-      Civile, Sanità territoriale e Controlli tecnici/ambientali: garantisce
-      continuità operativa offline-first (Bunker Mode e gestione reti Lie-Fi),
-      consultazione protetta di ordinanze, planimetrie, protocolli e atti PA
-      tramite Visore Sandbox isolato anti-estrazione e piena rispondenza ai
-      requisiti tecnici di riuso, sicurezza e tutela del dato secondo CAD, GDPR
-      e NIS2.
+      La caposala sblocca il caveau con un PIN e modifica i turni; i dati sono
+      cifrati sul dispositivo con AES-GCM a 256 bit. I colleghi accedono in sola
+      lettura con username e password, anche offline, senza vedere il motivo
+      delle assenze riservate. Sono disponibili salvataggio e caricamento dello
+      stato, copia cifrata su file e registro delle modifiche.
 
-      La sicurezza a riposo e in transito è garantita da un caveau locale
-      cifrato (AES-GCM 256-bit via Web Crypto API) con sblocco tramite PIN
-      (PBKDF2) o Passkey/Biometria (WebAuthn PRF), validazione forense
-      preventiva dei file binari (DNA Check) e protezione dell'integrità della
-      stiva locale (IndexedDB / CacheStorage).
+      Lo Smart Upload del Service Worker mette in coda i turni e li ricifra con
+      una chiave effimera prima dell'invio alla sede centrale.
 
-      L'infrastruttura integra hardening anti-profiling (sterilizzazione degli
-      errori, iniezione di rumore temporale), auto-lock per inattività,
-      cancellazione totale di emergenza (Tabula Rasa) e bonifica attiva della
-      memoria in RAM.
-
-      Il framework include un SDK modulare e una Dashboard PA per Sync Download,
-      monitoraggio telemetrico della cache e gestione documentale protetta.
+      È una demo non sottoposta ad audit: il server incluso è solo di prova e
+      non vanno inseriti dati reali del personale o di salute.
     features:
-      - Blueprint Zero-Trust per operatori PA sul campo (Polizia Locale,
-        Protezione Civile, Sanità, Controlli).
-      - Caveau locale cifrato (AES-GCM 256-bit) con sblocco PIN (PBKDF2) o
-        Passkey/Biometria (WebAuthn PRF).
-      - Service Worker Panzer Core offline-first (Bunker Mode) con sync adattiva
-        e anti-Lie-Fi.
-      - Visore Sandbox isolato in iframe per consultazione protetta di PDF e
-        atti sul campo.
-      - Bonifica RAM, auto-lock, purga locale atomica e verifica forense binaria
-        (DNA Check).
-      - Hardening anti-profiling con sterilizzazione errori e jitter temporale.
-      - SDK modulare e Dashboard PA per Sync Download, monitoraggio telemetrico
-        della cache e gestione documentale protetta.
-      - Watermark forense nascosto a matrice 64x64 su atti e pagine rasterizzate
-        per la tracciabilità delle fughe, con tool di analisi forense offline e
-        audit Break-Glass PIN per recupero e verifica del DEV-ID.
+      - Turni di reparto modificabili dalla caposala con PIN.
+      - Consultazione in sola lettura per i colleghi, anche offline.
+      - Dati cifrati sul dispositivo (AES-GCM 256 bit, PBKDF2).
+      - Salva, carica e copia cifrata dei turni su file.
+      - Registro delle modifiche e controllo dell'orologio del dispositivo.
+      - Smart Upload con coda cifrata e chiave effimera per l'invio.
   en:
-    shortDescription: Zero-Trust & Zero-Dependency security blueprint for PA field
-      operators with Offline-First PWA, encrypted vault, and isolated Sandbox
-      Viewer.
+    shortDescription: Offline-first PWA for public sector nursing shift rosters,
+      with encrypted vault, read-only consultation and Smart Upload.
     longDescription: >
-      Active-defense architectural blueprint and Proof of Concept (PoC) for a
-      sovereign, Zero-Dependency Progressive Web App (PWA) powered by Panzer
-      Core under a Zero-Trust paradigm, designed to protect Public
-      Administration personnel operating in the field, on shared devices, or in
-      critical scenarios with absent or degraded connectivity.
+      Turnistica Infermieristica PA is a demonstration Progressive Web App for
+      planning and viewing the shift roster of a hospital ward. It is a vertical
+      use case of Panzer-Core-Framework, has no external dependencies and also
+      works without a network.
 
-      Tailored for Local Police, Civil Protection, community healthcare, and
-      environmental/technical inspections, the system ensures offline-first
-      operational continuity (Bunker Mode and Lie-Fi resilience), protected
-      access to ordinances, blueprints, clinical protocols, and PA records via
-      an isolated anti-extraction Sandbox Viewer, and alignment with reuse,
-      security, and data protection requirements under CAD, GDPR, and NIS2.
+      The head nurse unlocks the vault with a PIN and edits the shifts; data is
+      encrypted on the device with 256-bit AES-GCM. Colleagues get read-only
+      access with username and password, even offline, without seeing the reason
+      for private absences. Save and load, encrypted file copies and a change
+      log are included.
 
-      Data security relies on a local encrypted vault (AES-GCM 256-bit via Web
-      Crypto API) supporting PIN (PBKDF2) and Passkey/Biometric (WebAuthn PRF)
-      unlocking, forensic binary payload validation (DNA Check), and local
-      storage integrity protection (IndexedDB / CacheStorage).
+      The Service Worker Smart Upload queues the roster and re-encrypts it with
+      an ephemeral key before sending it to the central office.
 
-      The infrastructure integrates anti-profiling hardening (error
-      sanitization, temporal noise injection), inactivity auto-lock, emergency
-      total wipe (Tabula Rasa), and active RAM zeroization.
-
-      The framework includes a modular SDK and a PA Dashboard for Sync Download,
-      cache telemetry monitoring, and protected document workflows.
+      This is an unaudited demo: the bundled server is for testing only and no
+      real staff or health data should be entered.
     features:
-      - Zero-Trust security blueprint for PA field operators (Police, Civil
-        Protection, Healthcare, Inspections).
-      - Local encrypted vault (AES-GCM 256-bit) with PIN (PBKDF2) or Passkey
-        (WebAuthn PRF) unlocking.
-      - Offline-first Panzer Core Service Worker (Bunker Mode) with adaptive
-        sync and anti-Lie-Fi.
-      - Isolated iframe Sandbox Viewer for protected field consultation of PDFs
-        and records.
-      - Active RAM zeroization, auto-lock, atomic local purge, and forensic
-        binary checks (DNA Check).
-      - Anti-profiling hardening with error sanitization and timing jitter.
-      - Modular SDK and PA Dashboard for Sync Download, cache telemetry
-        monitoring, and protected document workflows.
-      - Hidden 64x64 forensic watermark on rendered records and pages for leak
-        attribution, paired with an offline forensic analysis and Break-Glass
-        PIN audit tool for payload recovery and DEV-ID verification.
+      - Ward shift roster edited by the head nurse with a PIN.
+      - Read-only consultation for colleagues, also offline.
+      - Data encrypted on the device (AES-GCM 256-bit, PBKDF2).
+      - Save, load and encrypted file copy of the roster.
+      - Change log and device clock check.
+      - Smart Upload with encrypted queue and ephemeral transfer key.
 legal:
   license: EUPL-1.2
   mainCopyrightOwner: Valentino Aglianò
