@@ -11,8 +11,10 @@ App web (PWA) per i turni di reparto, con dati cifrati sul dispositivo e uso anc
 | **Caposala** | PIN di 16–32 caratteri; modifica i turni |
 | **Consultazione** | Il collega entra con username e password, anche a caveau chiuso e offline. Sola lettura; `104`, `MAL` e `PERM` appaiono come `A` |
 | **Salva / Carica** | Ultimo salvato, ultimo caricato o file `.turni`. Il caricamento sostituisce tutto |
-| **Registro modifiche** | Tiene traccia delle variazioni |
-| **Invio alla sede** | Smart Upload nel Service Worker: codici esatti, senza note; automatico ogni 30 giorni all'apertura con PIN |
+| **Registro modifiche** | Tiene traccia delle variazioni; «Carica» non lo cancella |
+| **Uscita** | Pulsante «Esci» per l'ospite, poi può entrare la caposala |
+| **Ricevute** | «Cosa ho inviato alla sede» mostra ricevuta e contenuto spedito |
+| **Invio alla sede** | Smart Upload nel Service Worker: codici esatti, senza note; si ritenta fino alla conferma, poi il mese è chiuso (salvo rettifica); automatico ogni 30 giorni per il mese finito |
 | **Protezioni** | Avviso copia `.turni` dopo 7 giorni, PIN richiesto di nuovo per esportare in CSV o SQL, uscita dell'ospite dopo 10 minuti di inattività, controllo dell'orologio, cancellazione dopo 666 PIN errati |
 
 ## 📤 Smart Upload
@@ -22,8 +24,11 @@ Adattamento del Capitolo 7 (Smart Upload) della wiki.
 1. I dati entrano in una coda cifrata (IndexedDB).
 2. Il Service Worker chiede al server una chiave effimera AES-256 e un token monouso (`/api/crypto-handshake`).
 3. Ricifra i dati con quella chiave e li spedisce (`/api/secure-upload`).
-4. Senza rete, server o caveau aperto, l'invio resta in coda.
-5. A conferma ricevuta compare la ricevuta; il contenuto inviato si cancella dopo 30 giorni.
+4. Senza rete o server riprova in una **sessione di 8 minuti**, anche a caveau chiuso, con una chiave tenuta solo in RAM che apre solo i file in coda. Se il browser ferma il Service Worker, la coda resta cifrata e riparte al prossimo sblocco.
+5. La chiave di sessione si cancella appena la coda è vuota, o alla scadenza.
+6. A conferma ricevuta il mese è **chiuso**: si riapre solo con una **rettifica** chiesta dalla caposala. Il contenuto inviato si cancella dopo 30 giorni, la ricevuta resta.
+
+L'invio automatico riguarda solo il **mese finito**, mai la bozza in corso.
 
 La chiave effimera viaggia nella risposta del server: **la protegge solo HTTPS**.
 
@@ -37,6 +42,7 @@ La chiave effimera viaggia nella risposta del server: **la protegge solo HTTPS**
 * Dati e account di consultazione valgono **solo sul dispositivo** dove sono stati creati.
 * Se il PIN viene perso o cancellato, si recupera solo da un file `.turni` (il registro non è incluso).
 * Per la consultazione offline il **programma** (non i turni) è salvato anche in chiaro: proteggi il PC con un account personale.
+* Dopo «Termina sessione» i file già in coda **possono ancora partire**, entro la scadenza della sessione.
 * Prima di un server vero servono HTTPS e autenticazione; lo scambio della chiave andrebbe rivisto (ad esempio con ECDH).
 
 ## Per grafica e UI
