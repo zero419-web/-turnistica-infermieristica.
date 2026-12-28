@@ -230,6 +230,12 @@ export function appendLog(entries) {
 export const lastBackupAt = async () => (await withStore('readonly', (s) => s.get('ultima-copia-turni')))?.at || 0;
 export const markBackup = () => withStore('readwrite', (s) => s.put({ at: Date.now() }, 'ultima-copia-turni'));
 
+/** Riconferma del PIN nel Service Worker. @returns {Promise<{valid:boolean, wiped:boolean, attemptsLeft:number}>} */
+export async function verifyPin(pin) {
+    const buffer = new TextEncoder().encode(pin).buffer;
+    return swCrypto({ type: 'VERIFY_PIN', pinBuffer: buffer }, [buffer], 30000);
+}
+
 /* ---------- Smart Upload verso la sede ---------- */
 /** Nome, giorno e codice esatto del mese (la sede paga gli stipendi); nessuna nota. */
 export function uploadPayload(state, mese) {

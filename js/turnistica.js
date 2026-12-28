@@ -572,17 +572,32 @@ async function minimums() {
 
     const stamp = () => `${year}-${String(month + 1).padStart(2, '0')}`;
 
+    /** Le esportazioni in chiaro chiedono di nuovo il PIN: non basta trovare il caveau aperto. */
+    const askPinToExport = async (title, text) => {
+        const res = await ask({ title, text, ok: 'Esporta', danger: true, fields: [{ name: 'pin', label: 'Riscrivi il PIN della caposala', type: 'password', required: true, maxLength: 32 }] });
+        if (!res) return false;
+        try {
+            const check = await Store.verifyPin(res.pin);
+            if (check.valid) return true;
+            toast(check.wiped ? 'Tentativi esauriti: caveau cancellato' : `PIN errato: niente esportazione. Rimasti ${check.attemptsLeft} tentativi.`, false);
+            if (check.wiped) location.reload();
+        } catch (e) {
+            toast(e.message || String(e), false);
+        }
+        return false;
+    };
+
     async function exportCsv() {
         if (!ready()) return;
         const mine = epoch;
-        const ok = await ask({ title: 'Esportare il mese in CSV?', text: 'Il file è in chiaro e contiene nomi, malattie e permessi 104. Conservalo solo dove autorizzato.', ok: 'Esporta' });
+        const ok = await askPinToExport('Esportare il mese in CSV?', 'Il file è in chiaro e contiene nomi, malattie e permessi 104. Conservalo solo dove autorizzato.');
         if (ok && mine === epoch) download(`turni_${stamp()}.csv`, M.toCsv(state, days()), 'text/csv;charset=utf-8');
     }
 
     async function exportSql() {
         if (!ready()) return;
         const mine = epoch;
-        const ok = await ask({ title: 'Esportare per il database?', text: 'Script SQLite con tutti i mesi, in chiaro, dati sanitari compresi. Importalo sul server autorizzato e poi eliminalo.', ok: 'Esporta' });
+        const ok = await askPinToExport('Esportare per il database?', 'Script SQLite con tutti i mesi, in chiaro, dati sanitari compresi. Importalo sul server autorizzato e poi eliminalo.');
         if (ok && mine === epoch) download(`turni_${stamp()}.sql`, M.toSql(state), 'application/sql');
     }
 
