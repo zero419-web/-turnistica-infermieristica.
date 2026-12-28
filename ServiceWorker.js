@@ -87,9 +87,9 @@ const CONFIG = {
     // 🏠 Percorso radice (scope base) della PWA calcolato dinamicamente dalla posizione del Service Worker
     ROOT: BASE_PATH,
     // 🛡️ Nome della cache principale cifrata (Bunker) per asset core e documenti protetti
-    cacheName:      'PA_PANZER_ENGINE_v7.9.84',
+    cacheName:      'PA_PANZER_ENGINE_v7.9.85',
     // 📦 Nome della cache secondaria in chiaro (Magazzino) per asset statici pubblici ammessi
-    userCacheName: 'user_PA_PANZER_ENGINE_v7.9.84',
+    userCacheName: 'user_PA_PANZER_ENGINE_v7.9.85',
     // 🐺 Stringa canarino interna usata per verificare che la Master Key in RAM decifri correttamente
 	vaultCanaryText: 'KANARY_OK_PANZER_KEY',
 	// 🐞🔇 INTERRUTTORE LOG: true = log attivi (default) | false = console azzerata, sovrascritta e CONGELATA (vedi blocco sotto deepFreeze)
@@ -133,7 +133,8 @@ const CONFIG = {
         'TURNI_OPEN',
         'TURNI_UPLOAD_QUEUE',
         'TURNI_UPLOAD_FLUSH',
-        'TURNI_SERVER_TIME'
+        'TURNI_SERVER_TIME',
+        'VERIFY_PIN'
     ],
     // 📦🔓 Magazzino (user cache) abilitato. false = solo Bunker cifrato: nessuna lettura/scrittura/match su userCache
     // (le entry eventualmente già presenti vengono purgate al prossimo activate / check TTL).
@@ -4336,6 +4337,58 @@ const handleIpcTurniCrypto = async (payload, port) => {
 };
 Object.freeze(handleIpcTurniCrypto);
 
+/**
+ * 🔑 Riconferma del PIN prima di un'esportazione in chiaro. Non cambia chiave né sessione:
+ * prova ad aprire la Master Key avvolta. Gli errori contano come ogni altro PIN sbagliato.
+ */
+const handleIpcVerifyPin = async (payload, port) => {
+    const pinBytes = payload.pinBuffer instanceof ArrayBuffer ? new Uint8Array(payload.pinBuffer) : null;
+    if (!port || !pinBytes) return pinBytes?.fill(0);
+    await enqueuePinOperation(async () => {
+        const startPinTime = performance.now();
+        let db = null;
+        try {
+            if (encryptionKey === null) await ensureSessionRestored();
+            if (!encryptionKey) return port.postMessage({ ok: false, error: 'LOCKED' });
+            db = await openVaultDB();
+            const [wrapped, salt] = await new Promise((resolve, reject) => {
+                const tx = db.transaction('keys', 'readonly');
+                const q1 = tx.objectStore('keys').get('wrapped_master_key');
+                const q2 = tx.objectStore('keys').get('vault_salt');
+                tx.oncomplete = () => resolve([q1.result, q2.result]);
+                tx.onerror = tx.onabort = () => reject(tx.error);
+            });
+            const data = new Uint8Array(wrapped.buffer || wrapped, wrapped.byteOffset || 0, wrapped.byteLength);
+            const kek = await deriveKeyFromPinBytes(pinBytes, new Uint8Array(salt.buffer || salt, salt.byteOffset || 0, salt.byteLength));
+            let valid = false;
+            try {
+                const raw = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: data.subarray(0, 12) }, kek, data.subarray(12));
+                new Uint8Array(raw).fill(0);
+                valid = true;
+            } catch (_) {}
+            let attempts = 0;
+            if (valid) {
+                failedPinAttempts = 0;
+                db.transaction('keys', 'readwrite').objectStore('keys').put(0, 'failed_pin_attempts');
+            } else {
+                attempts = await registerPinFailure(db);
+            }
+            await injectTimingNoise(startPinTime, 250);
+            port.postMessage({
+                ok: true, valid,
+                wiped: attempts >= CONFIG.MAX_PIN_ATTEMPTS,
+                attemptsLeft: Math.max(0, CONFIG.MAX_PIN_ATTEMPTS - attempts)
+            });
+        } catch (_) {
+            port.postMessage({ ok: false, error: 'PIN' });
+        } finally {
+            pinBytes.fill(0);
+            db?.close();
+        }
+    });
+};
+Object.freeze(handleIpcVerifyPin);
+
 /* =====================================================================================
  * 📤 SMART UPLOAD TURNI (adattato dal Capitolo 7): coda cifrata, handshake, ri-cifratura
  * con chiave di sessione, invio, rimozione dalla coda solo dopo la conferma del server.
@@ -4561,6 +4614,9 @@ const dispatchIpcCommand = async (eventDataSnapshot, source, port) => {
             if (now) await turniShellEnsure(); // ripristina la copia se è stata svuotata
             return;
         }
+        case 'VERIFY_PIN':
+            await handleIpcVerifyPin(eventDataSnapshot, port);
+            return;
         case 'TURNI_UPLOAD_QUEUE':
         case 'TURNI_UPLOAD_FLUSH':
             await handleIpcTurniUpload(eventDataSnapshot, port);

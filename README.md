@@ -13,7 +13,7 @@ App web (PWA) per i turni di reparto, con dati cifrati sul dispositivo e uso anc
 | **Salva / Carica** | Ultimo salvato, ultimo caricato o file `.turni`. Il caricamento sostituisce tutto |
 | **Registro modifiche** | Tiene traccia delle variazioni |
 | **Invio alla sede** | Smart Upload nel Service Worker: codici esatti, senza note; automatico ogni 30 giorni all'apertura con PIN |
-| **Protezioni** | Avviso copia `.turni` dopo 7 giorni, uscita dell'ospite dopo 10 minuti di inattività, controllo dell'orologio, cancellazione dopo 666 PIN errati |
+| **Protezioni** | Avviso copia `.turni` dopo 7 giorni, PIN richiesto di nuovo per esportare in CSV o SQL, uscita dell'ospite dopo 10 minuti di inattività, controllo dell'orologio, cancellazione dopo 666 PIN errati |
 
 ## 📤 Smart Upload
 
