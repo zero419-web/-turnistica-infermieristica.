@@ -1224,23 +1224,14 @@ document.addEventListener('DOMContentLoaded', async () => {
                 text = `🔓 Caveau aperto · ${mm}:${ss}`;
             } else {
                 state = 'locked';
-                text = '🔒 Caveau chiuso · Consultazione';
+                text = '🔒 Caveau chiuso · Sblocca con PIN';
             }
         }
+        chip.title = state === 'locked' ? 'Caposala: tocca per sbloccare con il PIN' : 'Stato del caveau';
+        chip.style.cursor = state === 'locked' ? 'pointer' : '';
         if (chip.dataset.state !== state) chip.dataset.state = state;
         if (label.textContent !== text) label.textContent = text;
     };
-
-    const sessionChipEl = document.getElementById('PA-session-chip');
-    if (sessionChipEl) {
-        sessionChipEl.addEventListener('click', () => {
-            if (sessionChipEl.dataset.state !== 'locked') return;
-            // Non aprire il PIN: la consultazione usa username/password.
-            // PIN solo da link «capo sala» o in creazione caveau.
-            const u = document.getElementById('TU-view-user');
-            if (u) u.focus();
-        });
-    }
 
     /**
      * 🔌 Restituisce l'istanza attiva di PanzerSDK se inizializzata.
@@ -1350,9 +1341,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                     color: '#ffffff',
                     closeOnClick: true,
                     action: () => {
-                        // Turnistica: non forzare il PIN; l'operatore entra in consultazione.
-                        // Capo sala apre il caveau solo dal link «Capo sala: modifica con PIN».
-                        if (preferViewLoginOverPin()) return;
                         if (typeof showPinModal === 'function') {
                             showPinModal('unlock', '🔒🔑 Inserisci il PIN o usa Passkey per sbloccare il caveau:');
                         }
@@ -1381,7 +1369,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                 actionStyle: 'primary',
                 placement: 'top',
                 onAction: () => {
-                    if (preferViewLoginOverPin()) return;
                     if (typeof showPinModal === 'function') {
                         showPinModal('unlock', '🔒🔑 Inserisci il PIN o usa Passkey per sbloccare il caveau:');
                     }
@@ -2031,7 +2018,9 @@ cursor:pointer;border:1px solid transparent;transition:filter .15s,background .1
         let setupPinTemp = '';
         let generatedPinDraft = '';
         const supportsPinGenerator = (mode === 'setup' || mode === 'change');
-        const canDismissModal = (mode === 'change' || mode === 'register-prf');
+        // Con la schermata di accesso ai turni dietro, anche lo sblocco si può chiudere (aperto per sbaglio).
+        const canDismissModal = (mode === 'change' || mode === 'register-prf'
+            || (mode === 'unlock' && !!document.getElementById('TU-view-login')));
 
         const getTargetPinFields = () => {
             if (mode === 'change') {
@@ -5207,13 +5196,12 @@ if (btnPurge) {
                 toast
             });
             turnisticaApi.setUnlocked(!!sessionUnlocked);
+            // Caveau chiuso: la scritta in alto riporta sempre al PIN della caposala,
+            // anche dopo «Continua a leggere» o mentre è in consultazione un collega.
             document.getElementById('PA-session-chip')?.addEventListener('click', () => {
-                if (sessionUnlocked) return;
-                if (turnisticaApi?.isReadOnly?.()) return;
-                // Caveau chiuso: niente PIN automatico — si entra in consultazione con user/password.
-                // PIN solo da «Sei il capo sala?» o in creazione caveau.
-                const u = document.getElementById('TU-view-user');
-                if (u) { u.focus(); return; }
+                if (sessionUnlocked || !sessionStatusKnown) return;
+                if (turnisticaApi?.isReadOnly?.()) turnisticaApi.clearViewSession();
+                showPinModal('unlock', 'Inserisci il PIN di sblocco:', { explicit: true });
             });
             document.getElementById('TU-btn-unlock')?.addEventListener('click', () => {
                 showPinModal('unlock', 'Inserisci il PIN di sblocco:', { explicit: true });
