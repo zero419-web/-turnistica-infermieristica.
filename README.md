@@ -54,3 +54,6 @@ Lavora su `index.html`, `js/theme.js`, `PA_PWA.webmanifest`, `icon.svg`, `icon.p
 ## Licenza
 
 EUPL-1.2, vedi `publiccode.yml`.
+
+### request catalogo AgID :
+https://github.com/italia/catalogo-software/issues/69
