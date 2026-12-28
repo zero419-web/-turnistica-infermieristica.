@@ -252,12 +252,30 @@ export function uploadPayload(state, mese) {
     };
 }
 
-export async function queueUpload(state, mese) {
-    const data = new TextEncoder().encode(JSON.stringify(uploadPayload(state, mese))).buffer;
-    return swCrypto({ type: 'TURNI_UPLOAD_QUEUE', mese, data }, [data], 60000);
+/** Finché c'è una sessione di invio, un battito ogni 20 secondi impedisce al browser di addormentare il Service Worker. */
+let heartbeat = null;
+function keepUploadAlive(reply) {
+    if (reply?.attivo && !heartbeat) {
+        heartbeat = setInterval(async () => {
+            const r = await swCrypto({ type: 'TURNI_UPLOAD_KEEP' }, []).catch(() => null);
+            if (!r?.attivo) { clearInterval(heartbeat); heartbeat = null; }
+        }, 20000);
+    }
+    return reply;
 }
 
-export const flushUploads = (dettagli = false) => swCrypto({ type: 'TURNI_UPLOAD_FLUSH', dettagli }, [], 60000);
+export async function queueUpload(state, mese, rettifica = false) {
+    const data = new TextEncoder().encode(JSON.stringify(uploadPayload(state, mese))).buffer;
+    return keepUploadAlive(await swCrypto({ type: 'TURNI_UPLOAD_QUEUE', mese, data, rettifica }, [data], 60000));
+}
+
+export const flushUploads = async (dettagli = false) => keepUploadAlive(await swCrypto({ type: 'TURNI_UPLOAD_FLUSH', dettagli }, [], 60000));
+
+// Pagina ricaricata (per esempio dopo il blocco): riprende il battito se una sessione è ancora aperta.
+navigator.serviceWorker?.ready.then(() => swCrypto({ type: 'TURNI_UPLOAD_KEEP' }, [])).then(keepUploadAlive).catch(() => {});
+
+/** Ricevute già in memoria, senza toccare la rete. */
+export const sentUploads = () => swCrypto({ type: 'TURNI_UPLOAD_FLUSH', dettagli: true, soloLettura: true }, []);
 
 /* ---------- Orologio e invio automatico ---------- */
 const getMeta = async (key) => withStore('readonly', (s) => s.get(key));

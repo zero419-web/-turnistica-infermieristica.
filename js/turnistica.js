@@ -786,14 +786,15 @@ async function minimums() {
             if (clock.now - at >= Store.AUTO_SEND_MS && state.people.length) {
                 const today = new Date(clock.now);
                 let res = null;
-                // mese precedente (consuntivo per gli stipendi) e mese in corso
-                for (const back of [1, 0]) {
-                    const d = new Date(today.getFullYear(), today.getMonth() - back, 1);
-                    const mese = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-                    const filled = state.people.some((p) => Object.keys(state.shifts[p.id] || {}).some((day) => day.startsWith(mese)));
-                    if (!filled || mine !== epoch) continue;
-                    res = await Store.queueUpload(state, mese);
-                    await Store.appendLog([{ kind: 'avviso', name: `📤 Invio automatico alla sede: ${mese}` }]);
+                // solo il mese finito: quello in corso è ancora una bozza e la conferma lo chiuderebbe
+                const d = new Date(today.getFullYear(), today.getMonth() - 1, 1);
+                const mese = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+                if (mine === epoch && state.people.some((p) => Object.keys(state.shifts[p.id] || {}).some((day) => day.startsWith(mese)))) {
+                    const queued = await Store.queueUpload(state, mese); // se la sede lo ha già, non parte
+                    if (queued.outcome === 'in-coda') {
+                        res = queued;
+                        await Store.appendLog([{ kind: 'avviso', name: `📤 Invio automatico alla sede: ${mese}` }]);
+                    }
                 }
                 at = clock.now;
                 await Store.setAutoSendAt(at);
@@ -880,16 +881,23 @@ async function minimums() {
         if (!ready()) return;
         const mine = epoch;
         const mese = stamp();
-        const ok = await sheet('Invia alla sede', [
+        let prima;
+        try { prima = (await Store.sentUploads()).sent.find((e) => e.mese === mese); }
+        catch (err) { return toast(err.message, false); }
+        if (mine !== epoch) return;
+        // mese già confermato dalla sede e turni diversi: serve una rettifica voluta
+        const rettifica = !!prima && prima.contenuto !== JSON.stringify(Store.uploadPayload(state, mese));
+        const ok = await sheet(rettifica ? 'Rettifica alla sede' : 'Invia alla sede', [
+            ...(rettifica ? [h('p', {}, `⚠️ La sede ha già ricevuto ${monthName(mese)}. Invia una rettifica solo se qualcosa è cambiato davvero (per esempio una malattia).`)] : []),
             h('p', {}, `Stai per inviare al server i turni di ${monthName(mese)}.`),
             h('p', {}, '✅ PARTONO: nome del reparto, nomi degli operatori, giorno e codice di ogni turno (anche MAL, 104, PERM e ferie).'),
             h('p', {}, '🚫 NON PARTONO: note, password, PIN, altri mesi, registro modifiche.'),
             payloadView(Store.uploadPayload(state, mese))
-        ], 'Invia adesso');
+        ], rettifica ? 'Invia rettifica' : 'Invia adesso');
         if (!ok || mine !== epoch) return;
         $('TU-upload-status').textContent = '· 📤 Invio in corso…';
         try {
-            const queued = await Store.queueUpload(state, mese);
+            const queued = await Store.queueUpload(state, mese, rettifica);
             const res = await Store.flushUploads(true);
             if (mine !== epoch) return;
             showUpload(res);
@@ -899,6 +907,7 @@ async function minimums() {
             } else if (entry) {
                 await sheet('Ricevuta della sede', [
                     ...(queued.outcome === 'invariato' ? [h('p', {}, 'Niente di cambiato: la sede ha già questa versione.')] : []),
+                    h('p', {}, `✅ OK: la sede ha ricevuto ${monthName(mese)}. Il mese è chiuso, il prossimo invio è quello del mese successivo.`),
                     receiptView(entry)]);
             }
         } catch (err) { showUpload(null); toast(err.message, false); }
