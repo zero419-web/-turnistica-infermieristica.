@@ -87,9 +87,9 @@ const CONFIG = {
     // 🏠 Percorso radice (scope base) della PWA calcolato dinamicamente dalla posizione del Service Worker
     ROOT: BASE_PATH,
     // 🛡️ Nome della cache principale cifrata (Bunker) per asset core e documenti protetti
-    cacheName:      'PA_PANZER_ENGINE_v7.9.85',
+    cacheName:      'PA_PANZER_ENGINE_v7.9.86',
     // 📦 Nome della cache secondaria in chiaro (Magazzino) per asset statici pubblici ammessi
-    userCacheName: 'user_PA_PANZER_ENGINE_v7.9.85',
+    userCacheName: 'user_PA_PANZER_ENGINE_v7.9.86',
     // 🐺 Stringa canarino interna usata per verificare che la Master Key in RAM decifri correttamente
 	vaultCanaryText: 'KANARY_OK_PANZER_KEY',
 	// 🐞🔇 INTERRUTTORE LOG: true = log attivi (default) | false = console azzerata, sovrascritta e CONGELATA (vedi blocco sotto deepFreeze)
@@ -134,7 +134,8 @@ const CONFIG = {
         'TURNI_UPLOAD_QUEUE',
         'TURNI_UPLOAD_FLUSH',
         'TURNI_SERVER_TIME',
-        'VERIFY_PIN'
+        'VERIFY_PIN',
+        'TURNI_UPLOAD_KEEP'
     ],
     // 📦🔓 Magazzino (user cache) abilitato. false = solo Bunker cifrato: nessuna lettura/scrittura/match su userCache
     // (le entry eventualmente già presenti vengono purgate al prossimo activate / check TTL).
@@ -4414,13 +4415,17 @@ const turniOutbox = (storeName, mode, work) => new Promise((resolve, reject) => 
 
 const turniHex = (buffer) => Array.from(new Uint8Array(buffer), (b) => b.toString(16).padStart(2, '0')).join('');
 
-/** Un solo invio in attesa per mese: la versione più recente sostituisce la precedente. */
-const turniEnqueue = async (mese, data) => {
+/**
+ * Un solo invio in attesa per mese: la versione più recente sostituisce la precedente.
+ * Dopo la conferma della sede il mese è chiuso: si riapre solo con una rettifica chiesta dalla caposala.
+ */
+const turniEnqueue = async (mese, data, rettifica = false) => {
     try {
         const hash = turniHex(await crypto.subtle.digest('SHA-256', data));
         const waiting = await turniOutbox('coda', 'readonly', (s) => s.get(mese));
         const sent = await turniOutbox('inviati', 'readonly', (s) => s.get(mese));
         if (!waiting && sent?.hash === hash) return 'invariato';
+        if (sent && !rettifica) return 'chiuso';
         const iv = crypto.getRandomValues(new Uint8Array(12));
         const sealed = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: TURNI_OUTBOX_AAD }, encryptionKey, data);
         await turniOutbox('coda', 'readwrite', (s) => s.put({ id: crypto.randomUUID(), hash, iv, data: sealed }, mese));
@@ -4431,7 +4436,7 @@ const turniEnqueue = async (mese, data) => {
 };
 
 /** Handshake, ri-cifratura e spedizione. Restituisce la ricevuta solo se il server conferma. */
-const turniSend = async (record) => {
+const turniSend = async (record, jobKey) => {
     const startForensicTime = performance.now();
     let plain = null, raw = null, body = null, sessionKey = null;
     try {
@@ -4446,8 +4451,8 @@ const turniSend = async (record) => {
         sessionKey = await crypto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, false, ['encrypt']);
         raw.fill(0);
 
-        if (!encryptionKey) return null;
-        plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: record.iv, additionalData: TURNI_OUTBOX_AAD }, encryptionKey, record.data);
+        // si apre con la chiave di sessione dell'invio: quella del caveau qui non serve
+        plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: record.job.iv, additionalData: TURNI_OUTBOX_AAD }, jobKey, record.job.data);
         const iv = crypto.getRandomValues(new Uint8Array(12));
         const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, sessionKey, plain);
         new Uint8Array(plain).fill(0);
@@ -4494,26 +4499,99 @@ const turniPurgeSent = async () => {
     }
 };
 
-let turniFlushing = null;
-const turniFlush = () => {
-    if (turniFlushing) return turniFlushing;
-    turniFlushing = (async () => {
-        await turniPurgeSent();
-        if (encryptionKey === null) await ensureSessionRestored();
-        if (!encryptionKey) return; // caveau chiuso: la coda resta dov'è
-        const coda = await turniOutbox('coda', 'readonly', (s) => s.getAllKeys());
-        if (!coda.length || !(await checkRealOnline('fetch'))) return; // anti Lie-Fi
-        for (const mese of coda) {
-            const record = await turniOutbox('coda', 'readonly', (s) => s.get(mese));
-            const receipt = record && await turniSend(record);
-            if (!receipt) continue;
-            await turniOutbox('inviati', 'readwrite', (s) => s.put({ hash: record.hash, at: Date.now(), receipt, iv: record.iv, data: record.data }, mese));
-            // se nel frattempo è arrivata una versione più nuova, quella resta in coda
-            const now = await turniOutbox('coda', 'readonly', (s) => s.get(mese));
-            if (now?.id === record.id) await turniOutbox('coda', 'readwrite', (s) => s.delete(mese));
+/**
+ * Sessione di invio, come nello Smart Download: parte solo a caveau aperto e continua anche dopo il blocco.
+ * I file in coda vengono ricifrati con una chiave non estraibile che vive solo in RAM e apre solo quelli;
+ * a coda vuota, o dopo 8 minuti, la chiave si butta. Se il browser ferma il Service Worker la chiave
+ * si perde: la coda resta cifrata col caveau e riparte al prossimo sblocco.
+ */
+const TURNI_SESSION_MS = 8 * 60000;
+let turniJob = null;      // Promise dell'intera sessione
+let turniWake = null;     // risveglia subito una sessione in pausa
+let turniWaiters = [];    // chi aspetta l'esito del prossimo giro
+
+const turniVaultExists = async () => {
+    const db = await openVaultDB();
+    try {
+        return await new Promise((resolve) => {
+            const q = db.transaction('keys', 'readonly').objectStore('keys').get('wrapped_master_key');
+            q.onsuccess = () => resolve(Boolean(q.result));
+            q.onerror = () => resolve(false);
+        });
+    } finally {
+        db.close();
+    }
+};
+
+/** Porta in sessione i file nuovi della coda (possibile solo finché il caveau è aperto). */
+const turniPrepare = async (items, jobKey) => {
+    for (const mese of await turniOutbox('coda', 'readonly', (s) => s.getAllKeys())) {
+        const record = await turniOutbox('coda', 'readonly', (s) => s.get(mese));
+        if (!record || items.get(mese)?.id === record.id || !encryptionKey) continue;
+        const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: record.iv, additionalData: TURNI_OUTBOX_AAD }, encryptionKey, record.data);
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: TURNI_OUTBOX_AAD }, jobKey, plain);
+        new Uint8Array(plain).fill(0);
+        items.set(mese, { ...record, job: { iv, data } });
+    }
+};
+
+const turniPass = async (items, jobKey) => {
+    if (!items.size || !(await checkRealOnline('fetch'))) return; // anti Lie-Fi
+    for (const [mese, item] of items) {
+        const queued = await turniOutbox('coda', 'readonly', (s) => s.get(mese));
+        if (queued?.id !== item.id) { items.delete(mese); continue; }
+        const receipt = await turniSend(item, jobKey);
+        if (!receipt) continue;
+        await turniOutbox('inviati', 'readwrite', (s) => s.put({ hash: item.hash, at: Date.now(), receipt, iv: item.iv, data: item.data }, mese));
+        // se nel frattempo è arrivata una versione più nuova, quella resta in coda
+        const now = await turniOutbox('coda', 'readonly', (s) => s.get(mese));
+        if (now?.id === item.id) await turniOutbox('coda', 'readwrite', (s) => s.delete(mese));
+        items.delete(mese);
+    }
+};
+
+const turniSession = async () => {
+    await turniPurgeSent();
+    if (encryptionKey === null) await ensureSessionRestored();
+    if (!encryptionKey) return; // caveau chiuso: non si apre una sessione nuova
+    const jobKey = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+    const items = new Map();
+    const deadline = Date.now() + TURNI_SESSION_MS;
+    let pause = 5000;
+    try {
+        while (Date.now() < deadline) {
+            const waiting = turniWaiters.splice(0);
+            try {
+                await turniPrepare(items, jobKey);
+                await turniPass(items, jobKey);
+            } finally {
+                waiting.forEach((done) => done());
+            }
+            if (turniWaiters.length) continue;
+            if (!items.size) break; // coda libera: la chiave si butta subito
+            await new Promise((resolve) => {
+                const timer = setTimeout(resolve, pause);
+                turniWake = () => { clearTimeout(timer); resolve(); };
+            });
+            turniWake = null;
+            pause = Math.min(pause * 2, 20000);
+            if (!(await turniVaultExists())) break; // caveau cancellato: si ferma tutto
         }
-    })().finally(() => { turniFlushing = null; });
-    return turniFlushing;
+    } finally {
+        items.clear();
+    }
+};
+
+/** Avvia o risveglia la sessione; risolve alla fine del primo giro utile. */
+const turniFlush = () => {
+    const pass = new Promise((resolve) => turniWaiters.push(resolve));
+    if (turniJob) turniWake?.();
+    else turniJob = turniSession().catch(() => {}).finally(() => {
+        turniJob = null;
+        turniWaiters.splice(0).forEach((done) => done());
+    });
+    return pass;
 };
 
 const turniUploadStatus = async () => {
@@ -4547,19 +4625,20 @@ const handleIpcTurniUpload = async (payload, port) => {
             if (!/^\d{4}-\d{2}$/.test(mese) || !(data instanceof ArrayBuffer) || data.byteLength > TURNI_MAX_BYTES) {
                 return port.postMessage({ ok: false, error: 'BAD_INPUT' });
             }
-            outcome = await turniEnqueue(mese, data);
+            outcome = await turniEnqueue(mese, data, payload.rettifica === true);
             self.registration.sync?.register('RET_DB_UPLOAD').catch(() => {});
         }
-        await turniFlush();
+        if (!payload.soloLettura) await turniFlush(); // la sola lettura non aspetta la rete
         const sent = payload.dettagli ? await turniSentDetails() : undefined;
-        port.postMessage({ ok: true, outcome, sent, ...(await turniUploadStatus()) });
+        port.postMessage({ ok: true, outcome, sent, attivo: turniJob !== null, ...(await turniUploadStatus()) });
+        await turniJob; // tiene vivo il Service Worker mentre la sessione lavora
     } catch (_) {
         port.postMessage({ ok: false, error: 'UPLOAD' });
     }
 };
 
 self.addEventListener('sync', (event) => {
-    if (event.tag === 'RET_DB_UPLOAD') event.waitUntil(turniFlush());
+    if (event.tag === 'RET_DB_UPLOAD') event.waitUntil(turniFlush().then(() => turniJob));
 });
 
 const dispatchIpcCommand = async (eventDataSnapshot, source, port) => {
@@ -4616,6 +4695,11 @@ const dispatchIpcCommand = async (eventDataSnapshot, source, port) => {
         }
         case 'VERIFY_PIN':
             await handleIpcVerifyPin(eventDataSnapshot, port);
+            return;
+        case 'TURNI_UPLOAD_KEEP':
+            // battito dalla pagina: ogni messaggio rinnova il tempo concesso dal browser al Service Worker
+            port?.postMessage({ ok: true, attivo: turniJob !== null });
+            await turniJob;
             return;
         case 'TURNI_UPLOAD_QUEUE':
         case 'TURNI_UPLOAD_FLUSH':
