@@ -87,9 +87,9 @@ const CONFIG = {
     // 🏠 Percorso radice (scope base) della PWA calcolato dinamicamente dalla posizione del Service Worker
     ROOT: BASE_PATH,
     // 🛡️ Nome della cache principale cifrata (Bunker) per asset core e documenti protetti
-    cacheName:      'PA_PANZER_ENGINE_v7.9.83',
+    cacheName:      'PA_PANZER_ENGINE_v7.9.84',
     // 📦 Nome della cache secondaria in chiaro (Magazzino) per asset statici pubblici ammessi
-    userCacheName: 'user_PA_PANZER_ENGINE_v7.9.83',
+    userCacheName: 'user_PA_PANZER_ENGINE_v7.9.84',
     // 🐺 Stringa canarino interna usata per verificare che la Master Key in RAM decifri correttamente
 	vaultCanaryText: 'KANARY_OK_PANZER_KEY',
 	// 🐞🔇 INTERRUTTORE LOG: true = log attivi (default) | false = console azzerata, sovrascritta e CONGELATA (vedi blocco sotto deepFreeze)
@@ -4379,26 +4379,30 @@ const turniEnqueue = async (mese, data) => {
 
 /** Handshake, ri-cifratura e spedizione. Restituisce la ricevuta solo se il server conferma. */
 const turniSend = async (record) => {
-    let plain = null;
+    const startForensicTime = performance.now();
+    let plain = null, raw = null, body = null, sessionKey = null;
     try {
         const scope = self.registration.scope;
+        await waitTillIdle(200, 8000);
         const hello = await fetch(new URL('api/crypto-handshake', scope), { method: 'POST', cache: 'no-store', signal: AbortSignal.timeout(15000) });
         if (!hello.ok) return null;
         const { sessionKeyRaw } = await hello.json();
         const token = hello.headers.get('X-Session-Token');
         if (!token || !/^[0-9a-f]{64}$/i.test(sessionKeyRaw || '')) return null;
-        const raw = new Uint8Array(sessionKeyRaw.match(/../g).map((x) => parseInt(x, 16)));
-        const sessionKey = await crypto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, false, ['encrypt']);
+        raw = new Uint8Array(sessionKeyRaw.match(/../g).map((x) => parseInt(x, 16)));
+        sessionKey = await crypto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, false, ['encrypt']);
         raw.fill(0);
 
         if (!encryptionKey) return null;
         plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: record.iv, additionalData: TURNI_OUTBOX_AAD }, encryptionKey, record.data);
         const iv = crypto.getRandomValues(new Uint8Array(12));
         const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, sessionKey, plain);
-        const body = new Uint8Array(iv.length + cipher.byteLength);
+        new Uint8Array(plain).fill(0);
+        body = new Uint8Array(iv.length + cipher.byteLength);
         body.set(iv);
         body.set(new Uint8Array(cipher), iv.length);
 
+        await waitTillIdle(200, 8000);
         const reply = await fetch(new URL('api/secure-upload', scope), {
             method: 'POST', cache: 'no-store', signal: AbortSignal.timeout(20000),
             headers: { 'Content-Type': 'application/octet-stream', 'X-PWA-Transfer-Token': token },
@@ -4419,6 +4423,10 @@ const turniSend = async (record) => {
         return null;
     } finally {
         if (plain) new Uint8Array(plain).fill(0);
+        if (raw) raw.fill(0);
+        if (body) body.fill(0);
+        sessionKey = null;
+        await injectTimingNoise(startForensicTime, 45);
     }
 };
 
@@ -4440,7 +4448,9 @@ const turniFlush = () => {
         await turniPurgeSent();
         if (encryptionKey === null) await ensureSessionRestored();
         if (!encryptionKey) return; // caveau chiuso: la coda resta dov'è
-        for (const mese of await turniOutbox('coda', 'readonly', (s) => s.getAllKeys())) {
+        const coda = await turniOutbox('coda', 'readonly', (s) => s.getAllKeys());
+        if (!coda.length || !(await checkRealOnline('fetch'))) return; // anti Lie-Fi
+        for (const mese of coda) {
             const record = await turniOutbox('coda', 'readonly', (s) => s.get(mese));
             const receipt = record && await turniSend(record);
             if (!receipt) continue;
@@ -4485,7 +4495,7 @@ const handleIpcTurniUpload = async (payload, port) => {
                 return port.postMessage({ ok: false, error: 'BAD_INPUT' });
             }
             outcome = await turniEnqueue(mese, data);
-            self.registration.sync?.register('turni-upload').catch(() => {});
+            self.registration.sync?.register('RET_DB_UPLOAD').catch(() => {});
         }
         await turniFlush();
         const sent = payload.dettagli ? await turniSentDetails() : undefined;
@@ -4496,7 +4506,7 @@ const handleIpcTurniUpload = async (payload, port) => {
 };
 
 self.addEventListener('sync', (event) => {
-    if (event.tag === 'turni-upload') event.waitUntil(turniFlush());
+    if (event.tag === 'RET_DB_UPLOAD') event.waitUntil(turniFlush());
 });
 
 const dispatchIpcCommand = async (eventDataSnapshot, source, port) => {

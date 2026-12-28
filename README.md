@@ -12,8 +12,20 @@ App web (PWA) per i turni di reparto, con dati cifrati sul dispositivo e uso anc
 | **Consultazione** | Il collega entra con username e password, anche a caveau chiuso e offline. Sola lettura; `104`, `MAL` e `PERM` appaiono come `A` |
 | **Salva / Carica** | Ultimo salvato, ultimo caricato o file `.turni`. Il caricamento sostituisce tutto |
 | **Registro modifiche** | Tiene traccia delle variazioni |
-| **Invio alla sede** | Codici esatti, senza note; automatico ogni 30 giorni all'apertura con PIN. Il contenuto inviato si cancella dopo 30 giorni, la ricevuta resta |
+| **Invio alla sede** | Smart Upload nel Service Worker: codici esatti, senza note; automatico ogni 30 giorni all'apertura con PIN |
 | **Protezioni** | Avviso copia `.turni` dopo 7 giorni, uscita dell'ospite dopo 10 minuti di inattività, controllo dell'orologio, cancellazione dopo 666 PIN errati |
+
+## 📤 Smart Upload
+
+Adattamento del Capitolo 7 (Smart Upload) della wiki.
+
+1. I dati entrano in una coda cifrata (IndexedDB).
+2. Il Service Worker chiede al server una chiave effimera AES-256 e un token monouso (`/api/crypto-handshake`).
+3. Ricifra i dati con quella chiave e li spedisce (`/api/secure-upload`).
+4. Senza rete, server o caveau aperto, l'invio resta in coda.
+5. A conferma ricevuta compare la ricevuta; il contenuto inviato si cancella dopo 30 giorni.
+
+La chiave effimera viaggia nella risposta del server: **la protegge solo HTTPS**.
 
 ## Avvio
 
@@ -25,13 +37,13 @@ App web (PWA) per i turni di reparto, con dati cifrati sul dispositivo e uso anc
 * Dati e account di consultazione valgono **solo sul dispositivo** dove sono stati creati.
 * Se il PIN viene perso o cancellato, si recupera solo da un file `.turni` (il registro non è incluso).
 * Per la consultazione offline il **programma** (non i turni) è salvato anche in chiaro: proteggi il PC con un account personale.
-* Prima di un server vero servono HTTPS, autenticazione e revisione della cifratura di invio.
+* Prima di un server vero servono HTTPS e autenticazione; lo scambio della chiave andrebbe rivisto (ad esempio con ECDH).
 
 ## Per grafica e UI
 
 Lavora su `index.html`, `js/theme.js`, `PA_PWA.webmanifest`, `icon.svg`, `icon.png`, `icon-maskable.png`. Dopo ogni modifica aumenta la versione della cache in `ServiceWorker.js`.
 
-**Non toccare senza coordinamento:** `ServiceWorker.js`, `js/SDK.js`, `js/sandbox_viewer.js`. Rispetto al motore originale, qui il Service Worker include anche invio differito, consultazione offline e soglia PIN modificata.
+**Non toccare senza coordinamento:** `ServiceWorker.js`, `js/SDK.js`, `js/sandbox_viewer.js`. Rispetto al motore originale, qui il Service Worker include anche Smart Upload, consultazione offline e soglia PIN modificata.
 
 ## File
 
