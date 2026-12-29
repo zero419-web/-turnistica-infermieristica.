@@ -264,18 +264,52 @@ function keepUploadAlive(reply) {
     return reply;
 }
 
-export async function queueUpload(state, mese, rettifica = false) {
-    const data = new TextEncoder().encode(JSON.stringify(uploadPayload(state, mese))).buffer;
-    return keepUploadAlive(await swCrypto({ type: 'TURNI_UPLOAD_QUEUE', mese, data, rettifica }, [data], 60000));
+/**
+ * Smart Upload generico, riusabile per qualunque modulo: il Service Worker trattiene la richiesta,
+ * la cifra e la spedisce. body: testo, Blob o ArrayBuffer (fino a 4 MB).
+ */
+export async function panzerSubmit(key, body, { once = false, amend = false } = {}) {
+    // Senza un Service Worker che la trattiene, la richiesta andrebbe in rete in chiaro: non si parte.
+    if (!navigator.serviceWorker?.controller || !(await sentRaw()).ingresso) {
+        throw new Error('Invio non disponibile: chiudi e riapri l’app');
+    }
+    const reply = await fetch(new URL('../api/submit-modulo', import.meta.url), {
+        method: 'POST', body, cache: 'no-store',
+        headers: { 'X-Panzer-Key': key, 'X-Panzer-Once': once ? '1' : '0', 'X-Panzer-Amend': amend ? '1' : '0' }
+    });
+    const answer = await reply.json().catch(() => ({}));
+    if (reply.status === 423) throw new Error('Caveau chiuso: sblocca con il PIN');
+    if (![200, 202, 409].includes(reply.status)) throw new Error('Invio non riuscito');
+    keepUploadAlive(await swCrypto({ type: 'TURNI_UPLOAD_KEEP' }, []).catch(() => null));
+    return answer;
 }
 
-export const flushUploads = async (dettagli = false) => keepUploadAlive(await swCrypto({ type: 'TURNI_UPLOAD_FLUSH', dettagli }, [], 60000));
+export async function queueUpload(state, mese, rettifica = false) {
+    const answer = await panzerSubmit(mese, JSON.stringify(uploadPayload(state, mese)), { once: true, amend: rettifica });
+    return { outcome: answer.status === 'CLOSED' ? 'chiuso' : answer.unchanged ? 'invariato' : 'in-coda' };
+}
+
+/** La coda è condivisa: la turnistica mostra solo i propri invii, che hanno per chiave il mese. */
+const MESE = /^\d{4}-\d{2}$/;
+const onlyMonths = (reply) => {
+    if (!reply?.pending) return reply;
+    const times = Object.entries(reply.sentAt || {}).filter(([k]) => MESE.test(k)).map(([, at]) => at);
+    return {
+        ...reply,
+        pending: reply.pending.filter((k) => MESE.test(k)),
+        sent: reply.sent?.filter((e) => MESE.test(e.mese)),
+        lastAt: reply.sentAt ? Math.max(0, ...times) : reply.lastAt
+    };
+};
+const sentRaw = () => swCrypto({ type: 'TURNI_UPLOAD_FLUSH', soloLettura: true }, []);
+
+export const flushUploads = async (dettagli = false) => onlyMonths(keepUploadAlive(await swCrypto({ type: 'TURNI_UPLOAD_FLUSH', dettagli }, [], 60000)));
 
 // Pagina ricaricata (per esempio dopo il blocco): riprende il battito se una sessione è ancora aperta.
 navigator.serviceWorker?.ready.then(() => swCrypto({ type: 'TURNI_UPLOAD_KEEP' }, [])).then(keepUploadAlive).catch(() => {});
 
 /** Ricevute già in memoria, senza toccare la rete. */
-export const sentUploads = () => swCrypto({ type: 'TURNI_UPLOAD_FLUSH', dettagli: true, soloLettura: true }, []);
+export const sentUploads = async () => onlyMonths(await swCrypto({ type: 'TURNI_UPLOAD_FLUSH', dettagli: true, soloLettura: true }, []));
 
 /* ---------- Orologio e invio automatico ---------- */
 const getMeta = async (key) => withStore('readonly', (s) => s.get(key));
