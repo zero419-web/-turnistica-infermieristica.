@@ -12,6 +12,12 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
     '.webmanifest': 'application/manifest+json', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml',
     '.jpeg': 'image/jpeg', '.jpg': 'image/jpeg', '.pdf': 'application/pdf' };
 const json = (res, code, body, headers = {}) => { res.writeHead(code, { 'Content-Type': 'application/json', ...headers }); res.end(JSON.stringify(body)); };
+// Zeroizzazione: chiavi e dati in transito si azzerano appena usati.
+// Il testo già convertito in stringa (JavaScript non permette di azzerarlo) resta finché la memoria non viene liberata.
+const wipe = (...buffers) => buffers.forEach((b) => b && b.fill(0));
+const drop = (token) => { wipe(sessions.get(token)?.key); sessions.delete(token); };
+setInterval(() => { for (const [token, s] of sessions) if (s.expires < Date.now()) drop(token); }, 30000).unref();
+
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 function sede() {
@@ -25,16 +31,20 @@ function sede() {
 
 function upload(req, res) {
     const session = sessions.get(req.headers['x-pwa-transfer-token']);
-    sessions.delete(req.headers['x-pwa-transfer-token']);
-    if (!session || session.expires < Date.now()) return json(res, 401, { error: 'token' });
+    sessions.delete(req.headers['x-pwa-transfer-token']); // monouso
+    if (!session || session.expires < Date.now()) { wipe(session?.key); return json(res, 401, { error: 'token' }); }
     const chunks = []; let size = 0;
-    req.on('data', (c) => { size += c.length; if (size > 4 * 1024 * 1024 + 28) req.destroy(); else chunks.push(c); });
+    req.on('data', (c) => { size += c.length; if (size > 4 * 1024 * 1024 + 28) { c.fill(0); req.destroy(); } else chunks.push(c); });
+    req.on('close', () => { wipe(session.key, ...chunks); }); // anche se l'invio si interrompe
     req.on('end', () => {
+        let body = null, part = null, last = null, bytes = null;
         try {
-            const body = Buffer.concat(chunks);
+            body = Buffer.concat(chunks);
             const d = crypto.createDecipheriv('aes-256-gcm', session.key, body.subarray(0, 12));
             d.setAuthTag(body.subarray(-16));
-            const bytes = Buffer.concat([d.update(body.subarray(12, -16)), d.final()]);
+            part = d.update(body.subarray(12, -16));
+            last = d.final();
+            bytes = Buffer.concat([part, last]);
             let data = null;
             try { data = JSON.parse(bytes.toString('utf8')); } catch (_) {}
             const stamp = () => ({ ricevuta: crypto.randomBytes(4).toString('hex').toUpperCase(), ricevuto: new Date().toLocaleString('it-IT') });
@@ -56,6 +66,7 @@ function upload(req, res) {
             console.log(`Ricevuti: ${data.reparto}, ${data.mese}, ${data.operatori.length} operatori`);
             json(res, 200, { status: 'SUCCESS', ...receipt });
         } catch (_) { json(res, 422, { error: 'dati non validi' }); }
+        finally { wipe(session.key, body, part, last, bytes, ...chunks); }
     });
 }
 
