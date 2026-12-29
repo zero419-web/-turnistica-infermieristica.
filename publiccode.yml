@@ -1,11 +1,11 @@
 publiccodeYmlVersion: 0.7.0
 name: Turnistica Infermieristica PA
-# DA CAMBIARE con l'indirizzo del repository della turnistica, quando esiste
-url: https://github.com/zero419-web/Panzer-Core-Framework
-isBasedOn: https://github.com/zero419-web/Panzer-Core-Framework
+url: https://github.com.
+landingURL: https://github.io
+isBasedOn: https://github.com
 softwareVersion: 1.3
 releaseDate: 2026-12-29
-logo: icon.svg
+logo: https://githubusercontent.com
 platforms:
   - web
 categories:
@@ -14,7 +14,7 @@ categories:
   - it-security
 organisation:
   name: zero419-web
-  uri: https://github.com/zero419-web/
+  uri: https://github.com
 developmentStatus: development
 softwareType: standalone/web
 intendedAudience:
@@ -23,8 +23,7 @@ intendedAudience:
     - local-authorities
 description:
   it:
-    shortDescription: PWA per i turni infermieristici nella PA, offline-first, con
-      caveau cifrato, consultazione in sola lettura e Smart Upload.
+    shortDescription: PWA offline-first per i turni di reparto PA, con caveau cifrato e Smart Upload.
     longDescription: >
       Turnistica Infermieristica PA è una Progressive Web App dimostrativa per
       preparare e consultare i turni di un reparto. È un caso d'uso verticale di
@@ -55,8 +54,7 @@ description:
       - Invio generico di moduli tramite api/submit-modulo.
       - Mese chiuso dopo la conferma della sede, riapribile solo con una rettifica.
   en:
-    shortDescription: Offline-first PWA for public sector nursing shift rosters,
-      with encrypted vault, read-only consultation and Smart Upload.
+    shortDescription: Offline-first PWA for PA nursing shifts, with encrypted vault and Smart Upload.
     longDescription: >
       Turnistica Infermieristica PA is a demonstration Progressive Web App for
       planning and viewing the shift roster of a hospital ward. It is a vertical
