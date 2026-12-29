@@ -87,9 +87,9 @@ const CONFIG = {
     // 🏠 Percorso radice (scope base) della PWA calcolato dinamicamente dalla posizione del Service Worker
     ROOT: BASE_PATH,
     // 🛡️ Nome della cache principale cifrata (Bunker) per asset core e documenti protetti
-    cacheName:      'PA_PANZER_ENGINE_v7.9.87',
+    cacheName:      'PA_PANZER_ENGINE_v7.9.88',
     // 📦 Nome della cache secondaria in chiaro (Magazzino) per asset statici pubblici ammessi
-    userCacheName: 'user_PA_PANZER_ENGINE_v7.9.87',
+    userCacheName: 'user_PA_PANZER_ENGINE_v7.9.88',
     // 🐺 Stringa canarino interna usata per verificare che la Master Key in RAM decifri correttamente
 	vaultCanaryText: 'KANARY_OK_PANZER_KEY',
 	// 🐞🔇 INTERRUTTORE LOG: true = log attivi (default) | false = console azzerata, sovrascritta e CONGELATA (vedi blocco sotto deepFreeze)
@@ -4690,7 +4690,10 @@ const dispatchIpcCommand = async (eventDataSnapshot, source, port) => {
                 now = Date.parse(res.headers.get('Date')) || 0;
             } catch (_) {}
             port?.postMessage({ ok: true, now });
-            if (now) await turniShellEnsure(); // ripristina la copia se è stata svuotata
+            if (now) {
+                await turniShellEnsure(); // ripristina la copia se è stata svuotata
+                await turniBunkerRefresh(); // dopo un aggiornamento: file nuovi nella stiva
+            }
             return;
         }
         case 'VERIFY_PIN':
@@ -5859,6 +5862,45 @@ self.addEventListener('online', () => {
  * dei tempi di attesa tramite self.skipWaiting() per l'allineamento immediato del Panzer.
  * @param {ExtendableEvent} e - Evento di installazione intercettato dal browser.
  */
+/**
+ * ♻️ AGGIORNAMENTO SENZA PERDITE. La stiva della versione precedente si trasferisce nella nuova
+ * (resta cifrata con la stessa chiave) invece di essere buttata: non resta mai vuota.
+ * Il segnaposto ricorda che i file vanno riscaricati appena caveau e rete sono disponibili.
+ */
+const turniStaleKey = () => new URL('__stiva_da_aggiornare__', self.registration.scope).href;
+const turniBunkerCarry = async () => {
+    const old = (await caches.keys()).filter((k) => k.startsWith('PA_PANZER_ENGINE_v') && k !== CONFIG.cacheName);
+    if (!old.length) return; // prima installazione
+    const target = await caches.open(CONFIG.cacheName);
+    for (const name of old) {
+        const source = await caches.open(name);
+        for (const request of await source.keys()) await target.put(request, await source.match(request));
+    }
+    await target.put(turniStaleKey(), new Response('1'));
+};
+let turniRefreshing = null;
+const turniBunkerRefresh = () => {
+    turniRefreshing = turniRefreshing || (async () => {
+        const cache = await caches.open(CONFIG.cacheName);
+        if (!(await cache.match(turniStaleKey()))) return;
+        if (!(await ensureUnlockedOrRestoreSession()) || !(await checkRealOnline('fetch'))) return;
+        const temp = await caches.open('PA_Turni_Tmp');
+        let complete = true;
+        const wanted = new Set((await cache.keys()).map((r) => r.url));
+        for (const file of TURNI_SHELL_FILES) wanted.add(new URL(file, self.registration.scope).href);
+        for (const url of wanted) {
+            if (url === turniStaleKey()) continue;
+            const result = await smartDownload(url, temp, true, '', 0, encryptionKey).catch(() => null);
+            if (result !== 'DOWNLOADED') complete = false;
+        }
+        // si sostituisce solo ciò che è stato scaricato e cifrato per intero
+        for (const request of await temp.keys()) await cache.put(request, await temp.match(request));
+        await caches.delete('PA_Turni_Tmp');
+        if (complete) await cache.delete(turniStaleKey());
+    })().catch(() => {}).finally(() => { turniRefreshing = null; });
+    return turniRefreshing;
+};
+
 self.addEventListener('install', (event) => {
 	isNewInstallation = true;
     console.info("🛠️ SW: Installazione in corso...");
@@ -5869,6 +5911,7 @@ self.addEventListener('install', (event) => {
         // 📦 Magazzino: apre sempre lo store (per poter purgare se disabilitato in activate)
         await caches.open(CONFIG.userCacheName);
         await turniShellSave();
+        await turniBunkerCarry();
     })());
 });
 
@@ -5919,7 +5962,7 @@ self.addEventListener('activate', (event) => {
 					} catch (__) {}
 				}
             })()
-        ]).then(() => self.clients.claim())
+        ]).then(() => self.clients.claim()).then(() => turniBunkerRefresh())
     );
 });
 
