@@ -1342,7 +1342,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     closeOnClick: true,
                     action: () => {
                         if (typeof showPinModal === 'function') {
-                            showPinModal('unlock', '🔒🔑 Inserisci il PIN o usa Passkey per sbloccare il caveau:');
+                            showPinModal('unlock', '🔒🔑 Inserisci il PIN o usa Passkey per sbloccare il caveau:', { explicit: true });
                         }
                     }
                 },
@@ -1370,7 +1370,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 placement: 'top',
                 onAction: () => {
                     if (typeof showPinModal === 'function') {
-                        showPinModal('unlock', '🔒🔑 Inserisci il PIN o usa Passkey per sbloccare il caveau:');
+                        showPinModal('unlock', '🔒🔑 Inserisci il PIN o usa Passkey per sbloccare il caveau:', { explicit: true });
                     }
                 }
             });
@@ -3145,7 +3145,7 @@ cursor:pointer;border:1px solid transparent;transition:filter .15s,background .1
                                 if (sdk && sdk.vaultManager && typeof sdk.vaultManager.checkStatus === 'function') {
                                     sdk.vaultManager.checkStatus((st) => {
                                         if (st && st.configured && !st.unlocked) {
-                                            showPinModal('unlock', '🔒 Inserisci il PIN per sbloccare il caveau:');
+                                            showPinModal('unlock', '🔒 Inserisci il PIN per sbloccare il caveau:', { explicit: true });
                                         } else {
                                             closeModalCleanly();
                                         }

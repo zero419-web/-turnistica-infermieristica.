@@ -2420,15 +2420,19 @@ export class PanzerSDK {
                     targetCacheName = keys.find(k => k.startsWith('PA_PANZER_ENGINE_v'));
                 }
 
+                // Una cache mancante o vuota NON è una manomissione (aggiornamento, pulizia del browser):
+                // i file si riscaricano. Cancellare il caveau qui farebbe perdere per sempre i turni.
                 if (!targetCacheName) {
-                    throw new Error('Stiva Cache rimossa dal browser.');
+                    this.onLogMessage('warn', '⚠️🐺 SDK: Stiva Cache assente: i file si riscaricheranno. Caveau intatto.');
+                    return;
                 }
 
                 const cache = await caches.open(targetCacheName);
                 const cacheKeys = await cache.keys();
 
                 if (cacheKeys.length === 0) {
-                    throw new Error('Stiva_vuota.');
+                    this.onLogMessage('warn', '⚠️🐺 SDK: Stiva vuota: i file si riscaricheranno. Caveau intatto.');
+                    return;
                 }
 
                 this._watchdogFailures = 0;
