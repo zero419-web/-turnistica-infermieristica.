@@ -7,6 +7,7 @@ const ROOT = path.resolve(__dirname, '..');
 const PORT = Number(process.env.PORT) || 8080;
 const sessions = new Map();   // token -> { key, expires }, usabile una volta
 const received = new Map();   // "reparto|mese" -> ultimo invio
+const moduli = new Map();     // chiave -> ultimo modulo generico ricevuto
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json',
     '.webmanifest': 'application/manifest+json', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml',
     '.jpeg': 'image/jpeg', '.jpg': 'image/jpeg', '.pdf': 'application/pdf' };
@@ -16,6 +17,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 function sede() {
     const blocks = [...received.values()].map((p) => `<h2>${esc(p.reparto)}, ${esc(p.mese)}</h2><p>Ricevuta n. <b>${esc(p.ricevuta)}</b>, ${esc(p.ricevuto)}: ${p.operatori.length} operatori</p><table>${
         p.operatori.map((o) => `<tr><th>${esc(o.nome)}</th>${Object.entries(o.turni).map(([d, c]) => `<td><small>${esc(d.slice(8))}</small><br><b>${esc(c)}</b></td>`).join('')}</tr>`).join('')}</table><details open><summary>Testo ricevuto</summary><pre>${esc(p.testo)}</pre></details>`);
+    for (const [k, m] of moduli) blocks.push(`<h2>Modulo ${esc(k)}</h2><p>Ricevuta n. <b>${esc(m.ricevuta)}</b>, ${esc(m.ricevuto)}: ${m.byte} byte</p><pre>${esc(m.testo)}</pre>`);
     return `<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="5"><title>Sede (server finto)</title>
 <style>body{font:14px sans-serif;margin:24px}table{border-collapse:collapse}td,th{border:1px solid #999;padding:4px 8px;text-align:center}</style>
 <h1>Sede: turni ricevuti (SERVER FINTO)</h1>${blocks.join('') || '<p>Ancora niente.</p>'}`;
@@ -26,18 +28,26 @@ function upload(req, res) {
     sessions.delete(req.headers['x-pwa-transfer-token']);
     if (!session || session.expires < Date.now()) return json(res, 401, { error: 'token' });
     const chunks = []; let size = 0;
-    req.on('data', (c) => { size += c.length; if (size > 4e6) req.destroy(); else chunks.push(c); });
+    req.on('data', (c) => { size += c.length; if (size > 4 * 1024 * 1024 + 28) req.destroy(); else chunks.push(c); });
     req.on('end', () => {
         try {
             const body = Buffer.concat(chunks);
             const d = crypto.createDecipheriv('aes-256-gcm', session.key, body.subarray(0, 12));
             d.setAuthTag(body.subarray(-16));
             const bytes = Buffer.concat([d.update(body.subarray(12, -16)), d.final()]);
-            const data = JSON.parse(bytes.toString('utf8'));
-            if (data.tipo !== 'turni' || !/^\d{4}-\d{2}$/.test(data.mese) || !Array.isArray(data.operatori)) throw new Error('formato');
+            let data = null;
+            try { data = JSON.parse(bytes.toString('utf8')); } catch (_) {}
+            const stamp = () => ({ ricevuta: crypto.randomBytes(4).toString('hex').toUpperCase(), ricevuto: new Date().toLocaleString('it-IT') });
+            if (data?.tipo !== 'turni') {   // modulo generico: qualunque contenuto
+                const item = String(req.headers['x-pwa-item'] || 'senza-nome').slice(0, 80);
+                const receipt = { ...stamp(), impronta: crypto.createHash('sha256').update(bytes).digest('hex') };
+                moduli.set(item, { ...receipt, byte: bytes.length, testo: bytes.toString('utf8').slice(0, 2000) });
+                console.log(`Ricevuto modulo: ${item}, ${bytes.length} byte`);
+                return json(res, 200, { status: 'SUCCESS', ...receipt });
+            }
+            if (!/^\d{4}-\d{2}$/.test(data.mese) || !Array.isArray(data.operatori)) throw new Error('formato');
             const receipt = {
-                ricevuta: crypto.randomBytes(4).toString('hex').toUpperCase(),
-                ricevuto: new Date().toLocaleString('it-IT'),
+                ...stamp(),
                 operatori: data.operatori.length,
                 turni: data.operatori.reduce((n, o) => n + Object.keys(o.turni).length, 0),
                 impronta: crypto.createHash('sha256').update(bytes).digest('hex')
