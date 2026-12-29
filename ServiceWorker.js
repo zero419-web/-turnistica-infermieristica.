@@ -87,9 +87,9 @@ const CONFIG = {
     // 🏠 Percorso radice (scope base) della PWA calcolato dinamicamente dalla posizione del Service Worker
     ROOT: BASE_PATH,
     // 🛡️ Nome della cache principale cifrata (Bunker) per asset core e documenti protetti
-    cacheName:      'PA_PANZER_ENGINE_v7.9.88',
+    cacheName:      'PA_PANZER_ENGINE_v8.0',
     // 📦 Nome della cache secondaria in chiaro (Magazzino) per asset statici pubblici ammessi
-    userCacheName: 'user_PA_PANZER_ENGINE_v7.9.88',
+    userCacheName: 'user_PA_PANZER_ENGINE_v8.0',
     // 🐺 Stringa canarino interna usata per verificare che la Master Key in RAM decifri correttamente
 	vaultCanaryText: 'KANARY_OK_PANZER_KEY',
 	// 🐞🔇 INTERRUTTORE LOG: true = log attivi (default) | false = console azzerata, sovrascritta e CONGELATA (vedi blocco sotto deepFreeze)
@@ -3037,6 +3037,7 @@ const handleIpcSubmitPin = async (payload, source) => {
                 source?.postMessage({ type: 'PIN_RESULT', success: true });
                 // 🧹 TTL Magazzino subito dopo sblocco (catch-up se orologio/TTL superato offline)
                 try { maybeCleanUserCache(true); } catch (_) {}
+                turniFlush().catch(() => {}); // coda rimasta: riparte allo sblocco
             } else {
                 const persistedAttempts = failedPinAttempts;
                 const remaining = Math.max(0, CONFIG.MAX_PIN_ATTEMPTS - persistedAttempts);
@@ -4416,19 +4417,21 @@ const turniOutbox = (storeName, mode, work) => new Promise((resolve, reject) => 
 const turniHex = (buffer) => Array.from(new Uint8Array(buffer), (b) => b.toString(16).padStart(2, '0')).join('');
 
 /**
- * Un solo invio in attesa per mese: la versione più recente sostituisce la precedente.
- * Dopo la conferma della sede il mese è chiuso: si riapre solo con una rettifica chiesta dalla caposala.
+ * Coda generica: ogni invio ha una chiave scelta dall'app (la turnistica usa il mese, "2026-12").
+ * Un solo invio in attesa per chiave: la versione più recente sostituisce la precedente.
+ * Con "once" la chiave si chiude dopo la conferma del server: si riapre solo con una rettifica esplicita.
+ * I record scritti dalle versioni precedenti non hanno "once" e restano chiusi.
  */
-const turniEnqueue = async (mese, data, rettifica = false) => {
+const turniEnqueue = async (mese, data, rettifica = false, once = true) => {
     try {
         const hash = turniHex(await crypto.subtle.digest('SHA-256', data));
         const waiting = await turniOutbox('coda', 'readonly', (s) => s.get(mese));
         const sent = await turniOutbox('inviati', 'readonly', (s) => s.get(mese));
         if (!waiting && sent?.hash === hash) return 'invariato';
-        if (sent && !rettifica) return 'chiuso';
+        if (sent && (sent.once ?? true) && !rettifica) return 'chiuso';
         const iv = crypto.getRandomValues(new Uint8Array(12));
         const sealed = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: TURNI_OUTBOX_AAD }, encryptionKey, data);
-        await turniOutbox('coda', 'readwrite', (s) => s.put({ id: crypto.randomUUID(), hash, iv, data: sealed }, mese));
+        await turniOutbox('coda', 'readwrite', (s) => s.put({ id: crypto.randomUUID(), hash, once, iv, data: sealed }, mese));
         return 'in-coda';
     } finally {
         new Uint8Array(data).fill(0);
@@ -4436,7 +4439,7 @@ const turniEnqueue = async (mese, data, rettifica = false) => {
 };
 
 /** Handshake, ri-cifratura e spedizione. Restituisce la ricevuta solo se il server conferma. */
-const turniSend = async (record, jobKey) => {
+const turniSend = async (record, jobKey, item) => {
     const startForensicTime = performance.now();
     let plain = null, raw = null, body = null, sessionKey = null;
     try {
@@ -4463,7 +4466,7 @@ const turniSend = async (record, jobKey) => {
         await waitTillIdle(200, 8000);
         const reply = await fetch(new URL('api/secure-upload', scope), {
             method: 'POST', cache: 'no-store', signal: AbortSignal.timeout(20000),
-            headers: { 'Content-Type': 'application/octet-stream', 'X-PWA-Transfer-Token': token },
+            headers: { 'Content-Type': 'application/octet-stream', 'X-PWA-Transfer-Token': token, 'X-PWA-Item': item },
             body
         });
         // Non basta il 200: una pagina di cortesia o un hosting statico non sono una conferma.
@@ -4538,16 +4541,22 @@ const turniPrepare = async (items, jobKey) => {
 
 const turniPass = async (items, jobKey) => {
     if (!items.size || !(await checkRealOnline('fetch'))) return; // anti Lie-Fi
+    const total = items.size;
+    let done = 0;
     for (const [mese, item] of items) {
         const queued = await turniOutbox('coda', 'readonly', (s) => s.get(mese));
         if (queued?.id !== item.id) { items.delete(mese); continue; }
-        const receipt = await turniSend(item, jobKey);
+        const receipt = await turniSend(item, jobKey, mese);
         if (!receipt) continue;
-        await turniOutbox('inviati', 'readwrite', (s) => s.put({ hash: item.hash, at: Date.now(), receipt, iv: item.iv, data: item.data }, mese));
+        await turniOutbox('inviati', 'readwrite', (s) => s.put({ hash: item.hash, once: item.once, at: Date.now(), receipt, iv: item.iv, data: item.data }, mese));
         // se nel frattempo è arrivata una versione più nuova, quella resta in coda
         const now = await turniOutbox('coda', 'readonly', (s) => s.get(mese));
         if (now?.id === item.id) await turniOutbox('coda', 'readwrite', (s) => s.delete(mese));
         items.delete(mese);
+        done += 1;
+        for (const client of await self.clients.matchAll({ type: 'window' })) {
+            client.postMessage({ type: 'UPLOAD_PROGRESS', sent: done, total, key: mese });
+        }
     }
 };
 
@@ -4596,8 +4605,10 @@ const turniFlush = () => {
 
 const turniUploadStatus = async () => {
     const pending = await turniOutbox('coda', 'readonly', (s) => s.getAllKeys());
-    const sent = await turniOutbox('inviati', 'readonly', (s) => s.getAll());
-    return { pending, lastAt: sent.reduce((max, r) => Math.max(max, r.at), 0) };
+    const keys = await turniOutbox('inviati', 'readonly', (s) => s.getAllKeys());
+    const sentAt = {};
+    for (const key of keys) sentAt[key] = (await turniOutbox('inviati', 'readonly', (s) => s.get(key))).at;
+    return { pending, sentAt, lastAt: Math.max(0, ...Object.values(sentAt)), ingresso: true };
 };
 
 /** Ricevute e contenuto esatto degli invii confermati (decifrati solo a caveau aperto). */
@@ -4637,8 +4648,69 @@ const handleIpcTurniUpload = async (payload, port) => {
     }
 };
 
+/**
+ * 📮 SMART UPLOAD GENERICO. Ogni pagina dell'app invia con una normale richiesta:
+ *   fetch('api/submit-modulo', { method: 'POST', headers: { 'X-Panzer-Key': 'modulo-1' }, body })
+ * Il Service Worker la trattiene, la cifra, la mette in coda e la spedisce (anche più tardi).
+ *   X-Panzer-Key    chiave dell'invio, [A-Za-z0-9._-] fino a 80 caratteri (se manca: casuale)
+ *   X-Panzer-Once   "1" = dopo la conferma la chiave si chiude
+ *   X-Panzer-Amend  "1" = rettifica voluta di una chiave chiusa
+ * Risposte: 200 SUCCESS, 202 OFFLINE_QUEUED, 409 CLOSED, 423 LOCKED, 400, 413.
+ */
+// stessi indirizzi del Panzer 8.0, dentro la cartella dell'app
+const PANZER_SUBMIT_PATHS = ['api/submit-modulo', 'api/secure-submit', 'submit-modulo', '__panzer_smart_upload']
+    .map((path) => new URL(path, self.registration.scope).pathname);
+
+/** Come nel Panzer 8.0: di un form si tengono il campo dati e l'eventuale allegato. */
+const panzerBody = async (request) => {
+    const type = (request.headers.get('Content-Type') || '').toLowerCase();
+    if (type.includes('multipart/form-data') || type.includes('application/x-www-form-urlencoded')) {
+        const form = await request.clone().formData();
+        const dati = form.get('json_data') ?? form.get('dati') ?? form.get('payload');
+        const file = form.get('allegato') ?? form.get('file') ?? form.get('attachment');
+        const parts = [];
+        if (dati !== null) parts.push(dati);
+        if (file instanceof Blob) parts.push(file);
+        if (parts.length) return new Blob(parts).arrayBuffer();
+    }
+    return request.arrayBuffer();
+};
+
+const panzerReply = (code, status, extra = {}) => new Response(JSON.stringify({ status, ...extra }),
+    { status: code, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+
+const handlePanzerSubmit = async (event) => {
+    const request = event.request;
+    // Un modulo spedito da un altro sito arriva come navigazione: non deve entrare in coda.
+    if (request.mode === 'navigate') return panzerReply(403, 'FORBIDDEN');
+    try {
+        const key = request.headers.get('X-Panzer-Key') || crypto.randomUUID();
+        if (!/^[A-Za-z0-9._-]{1,80}$/.test(key)) return panzerReply(400, 'BAD_KEY');
+        if (Number(request.headers.get('Content-Length')) > TURNI_MAX_BYTES) return panzerReply(413, 'TOO_LARGE');
+        const data = await panzerBody(request);
+        if (!data.byteLength) return panzerReply(400, 'EMPTY');
+        if (data.byteLength > TURNI_MAX_BYTES) return panzerReply(413, 'TOO_LARGE');
+        if (encryptionKey === null) await ensureSessionRestored();
+        if (!encryptionKey) {
+            new Uint8Array(data).fill(0);
+            return panzerReply(423, 'LOCKED', { key });
+        }
+        const outcome = await turniEnqueue(key, data, request.headers.get('X-Panzer-Amend') === '1', request.headers.get('X-Panzer-Once') === '1');
+        if (outcome === 'chiuso') return panzerReply(409, 'CLOSED', { key });
+        self.registration.sync?.register('RET_DB_UPLOAD').catch(() => {});
+        const firstPass = turniFlush();
+        event.waitUntil(firstPass.then(() => turniJob)); // la sessione continua dopo la risposta
+        await firstPass;
+        if (await turniOutbox('coda', 'readonly', (s) => s.get(key))) return panzerReply(202, 'OFFLINE_QUEUED', { key });
+        const sent = await turniOutbox('inviati', 'readonly', (s) => s.get(key));
+        return panzerReply(200, 'SUCCESS', { key, unchanged: outcome === 'invariato', receipt: sent?.receipt });
+    } catch (_) {
+        return panzerReply(500, 'ERROR');
+    }
+};
+
 self.addEventListener('sync', (event) => {
-    if (event.tag === 'RET_DB_UPLOAD') event.waitUntil(turniFlush().then(() => turniJob));
+    if (event.tag === 'RET_DB_UPLOAD' || event.tag === 'panzer-smart-upload') event.waitUntil(turniFlush().then(() => turniJob));
 });
 
 const dispatchIpcCommand = async (eventDataSnapshot, source, port) => {
@@ -5833,6 +5905,12 @@ self.addEventListener('fetch', (event) => {
         }
     } catch (_) {
         return; // 🛑 Blocco difensivo in caso di URL telematico corrotto o non parsabile
+    }
+
+    // 📮 Smart Upload generico: la richiesta si ferma qui, in chiaro non va mai in rete
+    if (PANZER_SUBMIT_PATHS.includes(url.pathname) && event.request.method.toUpperCase() === 'POST') {
+        event.respondWith(handlePanzerSubmit(event));
+        return;
     }
 
     // 🧰🌐 Pagina di servizio: SOLO RETE, mai letta né scritta in cache

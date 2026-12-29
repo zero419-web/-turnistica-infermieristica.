@@ -38,7 +38,10 @@ description:
       stato, copia cifrata su file e registro delle modifiche.
 
       Lo Smart Upload del Service Worker mette in coda i turni e li ricifra con
-      una chiave effimera prima dell'invio alla sede centrale.
+      una chiave effimera prima dell'invio alla sede centrale. Una sessione a
+      tempo, con chiave solo in RAM, può completare l'invio anche dopo il blocco
+      del caveau; a conferma ricevuta il mese è chiuso, salvo rettifica. Lo
+      stesso ingresso di invio è riutilizzabile per altri moduli.
 
       È una demo non sottoposta ad audit: il server incluso è solo di prova e
       non vanno inseriti dati reali del personale o di salute.
@@ -48,7 +51,9 @@ description:
       - Dati cifrati sul dispositivo (AES-GCM 256 bit, PBKDF2).
       - Salva, carica e copia cifrata dei turni su file.
       - Registro delle modifiche e controllo dell'orologio del dispositivo.
-      - Smart Upload con coda cifrata e chiave effimera per l'invio.
+      - Smart Upload con coda cifrata, chiave effimera e sessione di invio a tempo.
+      - Invio generico di moduli tramite api/submit-modulo.
+      - Mese chiuso dopo la conferma della sede, riapribile solo con una rettifica.
   en:
     shortDescription: Offline-first PWA for public sector nursing shift rosters,
       with encrypted vault, read-only consultation and Smart Upload.
@@ -65,7 +70,10 @@ description:
       log are included.
 
       The Service Worker Smart Upload queues the roster and re-encrypts it with
-      an ephemeral key before sending it to the central office.
+      an ephemeral key before sending it to the central office. A time-limited
+      session, with its key held only in RAM, can finish sending after the vault
+      is locked; once receipt is confirmed the month is closed, unless amended.
+      The same submission endpoint can be reused for other forms.
 
       This is an unaudited demo: the bundled server is for testing only and no
       real staff or health data should be entered.
@@ -75,7 +83,9 @@ description:
       - Data encrypted on the device (AES-GCM 256-bit, PBKDF2).
       - Save, load and encrypted file copy of the roster.
       - Change log and device clock check.
-      - Smart Upload with encrypted queue and ephemeral transfer key.
+      - Smart Upload with encrypted queue, ephemeral key and time-limited sending session.
+      - Generic form submission through api/submit-modulo.
+      - Month closed once the central office confirms it, reopened only by an amendment.
 legal:
   license: EUPL-1.2
   mainCopyrightOwner: Valentino Aglianò
