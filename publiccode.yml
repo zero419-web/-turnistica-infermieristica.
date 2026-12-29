@@ -3,8 +3,8 @@ name: Turnistica Infermieristica PA
 # DA CAMBIARE con l'indirizzo del repository della turnistica, quando esiste
 url: https://github.com/zero419-web/Panzer-Core-Framework
 isBasedOn: https://github.com/zero419-web/Panzer-Core-Framework
-softwareVersion: 1.2
-releaseDate: 2026-12-28
+softwareVersion: 1.3
+releaseDate: 2026-12-29
 logo: icon.svg
 platforms:
   - web
