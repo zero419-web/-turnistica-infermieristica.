@@ -1,11 +1,11 @@
 publiccodeYmlVersion: 0.7.0
 name: Turnistica Infermieristica PA
-url: https://github.com.
-landingURL: https://github.io
-isBasedOn: https://github.com
+url: https://github.com/zero419-web/-turnistica-infermieristica.
+landingURL: https://zero419-web.github.io/-turnistica-infermieristica./
+isBasedOn: https://github.com/zero419-web/Panzer-Core-Framework
 softwareVersion: 1.3
 releaseDate: 2026-12-29
-logo: https://githubusercontent.com
+logo: https://raw.githubusercontent.com/zero419-web/-turnistica-infermieristica./main/icon.png
 platforms:
   - web
 categories:
@@ -14,7 +14,7 @@ categories:
   - it-security
 organisation:
   name: zero419-web
-  uri: https://github.com
+  uri: https://github.com/zero419-web/
 developmentStatus: development
 softwareType: standalone/web
 intendedAudience:
